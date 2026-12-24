@@ -1,7 +1,7 @@
 // Sube VERSION en cada cambio para que los dispositivos descarguen la app nueva.
-const VERSION = 'app-estudio-v1';
-const FICHEROS = ['./', 'index.html', 'estilo.css', 'formula.js', 'envio.js', 'app.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
-importScripts('envio.js');
+const VERSION = 'app-estudio-v2';
+const FICHEROS = ['./', 'index.html', 'estilo.css', 'formula.js', 'envio.js', 'fsrs.js', 'repaso.js', 'preguntas.js', 'app.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
+importScripts('envio.js?v=2');
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(VERSION);
@@ -27,7 +27,9 @@ self.addEventListener('fetch', e => {
 // Android lo dispara al volver la conexión, aunque la app esté cerrada.
 self.addEventListener('sync', e => {
   if (e.tag !== 'enviar') return;
-  e.waitUntil(Envio.enviar('segundo plano').then(async () => {
-    for (const c of await self.clients.matchAll()) c.postMessage('enviado');
-  }));
+  e.waitUntil((async () => {
+    const abiertas = await self.clients.matchAll();
+    await Envio.enviar(abiertas.some(c => c.visibilityState === 'visible') ? 'app abierta' : 'segundo plano');
+    for (const c of abiertas) c.postMessage('enviado');
+  })());
 });

@@ -14,6 +14,9 @@
     return r;
   }
 
+  // «P = √ 3 × U» -> fichas, con los números separados en cifras.
+  const partir = s => s.trim().split(/\s+/).flatMap(t => /^[\d,]+$/.test(t) ? [...t] : [t]);
+
   function leer(fichas) {
     const ts = agrupar(fichas);
     let i = 0;
@@ -144,7 +147,9 @@
     const d = x => {
       switch (x.t) {
         case 'num': return e('mn', x.s);
-        case 'var': return x.v === 'cosφ' ? e('mrow', e('mi', 'cos'), e('mi', 'φ')) : e('mi', x.v);
+        case 'var':
+          if (x.v === 'cosφ') return e('mrow', e('mi', 'cos'), e('mi', 'φ'));
+          return x.v.length === 2 ? e('msub', e('mi', x.v[0]), e('mi', x.v[1])) : e('mi', x.v);
         case 'par': return e('mrow', e('mo', '('), d(x.a), e('mo', ')'));
         case 'neg': return e('mrow', e('mo', '−'), d(x.a));
         case '√': return e('msqrt', d(sin(x.a)));
@@ -159,5 +164,5 @@
     return m;
   }
 
-  g.Formula = { leer, valor, variables, comoEcuacion, resolver, equivalente, dibujar };
+  g.Formula = { partir, leer, valor, variables, comoEcuacion, resolver, equivalente, dibujar };
 })(globalThis);

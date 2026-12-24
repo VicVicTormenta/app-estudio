@@ -86,11 +86,43 @@
       await op('eventos', 'readwrite', s => { grupo.forEach(e => s.put({ ...e, enviado: ahora })); });
       enviados += grupo.length;
     }
-    if (enviados) await ponerAjuste('ultimoEnvio', { hora: Date.now(), n: enviados, origen });
+    if (enviados && origen) await ponerAjuste('ultimoEnvio', { hora: Date.now(), n: enviados, origen });
     return { estado: 'ok', enviados };
   }
+  // Trae el banco de preguntas y lo respondido en los otros dispositivos.
+  async function traerYa() {
+    const clave = await ajuste('clave');
+    if (!clave) return false;
+    const pedir = async (ruta, tipo) => {
+      const r = await fetch(API + ruta, { headers: { ...cabeceras(clave), Accept: tipo }, cache: 'no-store' });
+      if (!r.ok) throw new Error(explicar(r.status));
+      return r.json();
+    };
+    const crudo = 'application/vnd.github.raw+json';
+    const { tree } = await pedir('/git/trees/main?recursive=1', 'application/vnd.github+json');
+    let cambios = false;
+    const banco = tree.find(f => f.path === 'banco/preguntas.json');
+    if (banco && banco.sha !== await ajuste('bancoSha')) {
+      await ponerAjuste('banco', await pedir('/git/blobs/' + banco.sha, crudo));
+      await ponerAjuste('bancoSha', banco.sha);
+      cambios = true;
+    }
+    const yo = 'resultados/' + await dispositivo() + '/';
+    const vistos = new Set(await ajuste('vistos') || []);
+    for (const f of tree) {
+      if (!/^resultados\/.+\.json$/.test(f.path) || f.path.startsWith(yo) || vistos.has(f.path)) continue;
+      const d = await pedir('/git/blobs/' + f.sha, crudo);
+      await op('eventos', 'readwrite', s => { d.eventos.forEach(e => s.put({ ...e, dispositivo: d.dispositivo, enviado: 1 })); });
+      vistos.add(f.path);
+      await ponerAjuste('vistos', [...vistos]);
+      cambios = true;
+    }
+    return cambios;
+  }
+  const traer = () => navigator.locks.request('envio', traerYa);
+
   // Un solo envío a la vez entre página y service worker.
   const enviar = origen => navigator.locks.request('envio', () => enviarYa(origen));
 
-  g.Envio = { REPO, DUENO, ajuste, ponerAjuste, eventos, dispositivo, guardar, comprobarClave, enviar };
+  g.Envio = { REPO, DUENO, ajuste, ponerAjuste, eventos, dispositivo, guardar, comprobarClave, enviar, traer };
 })(globalThis);

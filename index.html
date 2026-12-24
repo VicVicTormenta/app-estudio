@@ -14,47 +14,99 @@
 </head>
 <body>
 <header>
-  <button id="ir-pregunta" type="button" aria-current="page">Pregunta</button>
-  <button id="ir-prueba" type="button">Prueba <span id="punto"></span></button>
+  <button id="ir-estudiar" type="button" aria-current="page">Estudiar</button>
+  <button id="ir-progreso" type="button">Progreso <span id="punto"></span></button>
 </header>
 
-<main id="pregunta">
-  <p id="enunciado"></p>
-
-  <section id="paso-formula">
-    <div id="lienzo" aria-label="Tu fórmula"></div>
-    <div id="lectura" aria-live="polite"></div>
-    <p id="aviso" role="status"></p>
-    <div id="teclado"></div>
+<main id="estudiar">
+  <section id="inicio">
+    <h1 id="saludo"></h1>
+    <p id="plan"></p>
+    <button type="button" id="empezar" class="fuerte">Empezar</button>
+    <button type="button" id="practicar" class="suave">Practicar sin que cuente</button>
   </section>
 
-  <section id="paso-datos" hidden>
-    <div id="tu-formula"></div>
-    <form id="datos"></form>
-    <p id="aviso-datos" role="status"></p>
-    <div class="fila">
-      <button type="button" id="volver" class="suave">Cambiar fórmula</button>
-      <button type="submit" form="datos" class="fuerte">Calcular</button>
+  <section id="pregunta" hidden>
+    <div id="avance"><span></span></div>
+    <p id="enunciado"></p>
+    <div id="figura"></div>
+    <p id="pista" role="status"></p>
+
+    <div id="paso-eleccion" class="paso">
+      <button type="button" id="con-formula" class="suave">Escribir la fórmula</button>
+      <button type="button" id="con-opciones" class="suave">Ver las opciones</button>
+    </div>
+
+    <div id="paso-formula" class="paso" hidden>
+      <div id="lienzo" aria-label="Tu fórmula"></div>
+      <div id="lectura" aria-live="polite"></div>
+      <p id="aviso" role="status"></p>
+      <div id="teclado"></div>
+    </div>
+
+    <div id="paso-datos" class="paso" hidden>
+      <div id="tu-formula"></div>
+      <form id="datos"></form>
+      <p id="aviso-datos" role="status"></p>
+      <div class="fila">
+        <button type="button" id="volver" class="suave">Cambiar fórmula</button>
+        <button type="submit" form="datos" class="fuerte">Calcular</button>
+      </div>
+    </div>
+
+    <div id="paso-resultado" class="paso" hidden>
+      <p id="resultado"></p>
+      <p id="creible">¿Es un valor creíble?</p>
+      <button type="button" id="revisar" class="suave">No, reviso la fórmula</button>
+    </div>
+
+    <div id="paso-opciones" class="paso" hidden>
+      <div id="mi-formula"></div>
+      <div id="opciones"></div>
+    </div>
+
+    <div id="confianza" class="fila" hidden>
+      <button type="button" id="dudo" class="suave">Respondo con dudas</button>
+      <button type="button" id="seguro" class="fuerte">Estoy seguro</button>
+    </div>
+
+    <div id="paso-final" class="paso" hidden>
+      <p id="veredicto" tabindex="-1"></p>
+      <div id="porque">
+        <label for="motivo">¿Qué crees que ha fallado? Dilo con tus palabras.</label>
+        <textarea id="motivo" rows="3"></textarea>
+        <button type="button" id="ver" class="fuerte">Ver la explicación</button>
+      </div>
+      <div id="explicacion" hidden></div>
+      <button type="button" id="siguiente" class="fuerte">Siguiente</button>
+      <button type="button" id="mala" class="enlace">Esta pregunta está mal</button>
+      <form id="form-mala" hidden>
+        <label for="motivo-mala">¿Qué le pasa? Dejará de salir hasta que se revise.</label>
+        <textarea id="motivo-mala" rows="2"></textarea>
+        <button type="submit" class="suave">Retirar la pregunta</button>
+      </form>
     </div>
   </section>
 
-  <section id="paso-resultado" hidden>
-    <p id="resultado"></p>
-    <p id="veredicto"></p>
-    <div id="porque">
-      <label for="motivo">¿Qué crees que ha fallado? Dilo con tus palabras.</label>
-      <textarea id="motivo" rows="3"></textarea>
-      <button type="button" id="ver" class="fuerte">Ver la explicación</button>
-    </div>
-    <div id="explicacion" hidden></div>
-    <button type="button" id="otra" class="fuerte">Otra con datos nuevos</button>
+  <section id="cierre" hidden>
+    <h1 id="cierre-titulo"></h1>
+    <ul id="cierre-datos"></ul>
+    <form id="form-cierre">
+      <label for="atasco">¿Qué se te ha atascado hoy?</label>
+      <textarea id="atasco" rows="2"></textarea>
+      <label for="pega">¿Qué cambiarías de la app o de las preguntas?</label>
+      <textarea id="pega" rows="2"></textarea>
+      <button type="submit" class="fuerte">Terminar</button>
+    </form>
   </section>
 </main>
 
-<main id="prueba" hidden>
-  <h1>Estado de la prueba</h1>
+<main id="progreso" hidden>
+  <h1>Progreso</h1>
+  <ul id="metricas"></ul>
+  <h2>Este dispositivo</h2>
   <ul id="estado"></ul>
-  <button type="button" id="enviar-ya" class="suave">Intentar enviar ahora</button>
+  <button type="button" id="enviar-ya" class="suave">Sincronizar ahora</button>
   <form id="form-clave">
     <label for="clave">Clave de envío</label>
     <input id="clave" type="password" autocomplete="off" placeholder="github_pat_…">
@@ -64,6 +116,9 @@
 </main>
 <script src="formula.js"></script>
 <script src="envio.js"></script>
+<script src="fsrs.js"></script>
+<script src="repaso.js"></script>
+<script src="preguntas.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

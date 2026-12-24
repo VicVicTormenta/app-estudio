@@ -1,51 +1,116 @@
 {
   const $ = i => document.getElementById(i);
-  const F = Formula, E = Envio;
-  const num = (x, d = 2) => x.toLocaleString('es-ES', { maximumFractionDigits: d });
-  const elige = a => a[Math.floor(Math.random() * a.length)];
+  const F = Formula, E = Envio, P = Preguntas;
+  const { num } = P;
+  const TOPE = 15;
+  const crea = (t, texto, clase) => { const e = document.createElement(t); if (texto !== undefined) e.textContent = texto; if (clase) e.className = clase; return e; };
+  const pintaFormula = s => F.dibujar(F.leer(F.partir(s)));
 
-  // ---- Pregunta de muestra: intensidad de un motor trifásico ----
-  const UNIDAD = { P: 'W', U: 'V', I: 'A', 'cosφ': '', 'η': '', R: 'Ω' };
-  const INC = 'I';
-  const VERDAD = d => d.P / (Math.sqrt(3) * d.U * d['cosφ']);
-  const al = (a, b) => a + Math.random() * (b - a);
-  const AZAR = () => ({ P: al(2, 9), U: al(2, 9), 'cosφ': al(0.3, 0.95), 'η': al(0.3, 0.95), R: al(2, 9) });
+  let banco = null, cola = [], hechas = 0, total = 0, libre = false, marcador;
+  let q, fichas, cursor, ecuacion, puestos, resultado, elegida, inicio, revisiones, primeraEleccion, fallo;
 
-  let datos, fichas, cursor, arbol, ecuacion, fallo;
-
-  function nueva() {
-    const kw = elige([2.2, 3, 4, 5.5, 7.5, 11, 15, 18.5, 22]);
-    datos = { P: kw * 1000, U: elige([400, 400, 230, 690]), 'cosφ': elige([0.78, 0.8, 0.82, 0.85, 0.88, 0.9]) };
-    $('enunciado').textContent = `Un motor trifásico absorbe de la red ${num(kw)} kW a ${datos.U} V, con un factor de potencia de ${num(datos['cosφ'])}. ¿Qué intensidad de línea consume?`;
-    fichas = []; cursor = 0;
-    $('motivo').value = '';
-    paso('formula'); pintar();
+  // ---- Dibujos del banco: solo formas y texto ----
+  const FORMAS = new Set(['svg', 'g', 'path', 'line', 'circle', 'ellipse', 'rect', 'text']);
+  const ATRIB = new Set(['viewBox', 'class', 'd', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'fill', 'stroke', 'text-anchor']);
+  function dibujo(texto) {
+    const raiz = new DOMParser().parseFromString(P.rellena(texto, q.m), 'image/svg+xml').documentElement;
+    const copia = n => {
+      if (n.nodeType === 3) return document.createTextNode(n.data);
+      if (n.nodeType !== 1 || !FORMAS.has(n.localName)) return document.createTextNode('');
+      const e = document.createElementNS('http://www.w3.org/2000/svg', n.localName);
+      for (const a of n.attributes) if (ATRIB.has(a.name)) e.setAttribute(a.name, a.value);
+      e.append(...[...n.childNodes].map(copia));
+      return e;
+    };
+    const s = copia(raiz);
+    s.setAttribute('aria-hidden', 'true');
+    return s;
   }
+
+  // ---- Inicio y sesión ----
+  async function pintarInicio() {
+    muestra('inicio');
+    if (!banco) {
+      const clave = await E.ajuste('clave');
+      $('saludo').textContent = 'Faltan las preguntas';
+      $('plan').textContent = clave ? 'Se están descargando. Hace falta conexión solo esta vez.' : 'Pon la clave de envío en Progreso y se descargarán solas.';
+      $('empezar').hidden = $('practicar').hidden = true;
+      return;
+    }
+    const s = Repaso.sesion(banco, await E.eventos(), new Date(), TOPE);
+    const n = s.cola.length, rep = Math.min(s.repasos, TOPE);
+    $('empezar').hidden = !n; $('practicar').hidden = !s.vivos.length;
+    $('practicar').className = n ? 'suave' : 'fuerte';
+    $('saludo').textContent = n ? (n === 1 ? 'Hoy toca 1 pregunta' : `Hoy tocan ${n} preguntas`) : 'Hoy ya has terminado';
+    $('plan').textContent = n
+      ? [rep && `${rep} de repaso`, n - rep && `${n - rep} ${n - rep === 1 ? 'nueva' : 'nuevas'}`].filter(Boolean).join(' y ') + '.' + (s.repasos > TOPE ? ` Son las ${TOPE} que más valen de ${s.repasos} pendientes.` : '')
+      : s.proxima ? 'El próximo repaso es el ' + s.proxima.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }) + '.' : '';
+  }
+  async function empezar(sinContar) {
+    const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
+    libre = sinContar;
+    cola = (libre ? P.mezcla(s.vivos).slice(0, TOPE) : s.cola).map(c => ({ c, anterior: s.est.get(c.id)?.variante, test: !!s.est.get(c.id)?.sabida }));
+    hechas = 0; total = cola.length;
+    marcador = { bien: 0, dudas: 0, seguroMal: 0, fallos: {} };
+    siguiente();
+  }
+  $('empezar').addEventListener('click', () => empezar(false));
+  $('practicar').addEventListener('click', () => empezar(true));
+
+  const PASOS = ['eleccion', 'formula', 'datos', 'resultado', 'opciones', 'final'];
+  function muestra(s) { for (const x of ['inicio', 'pregunta', 'cierre']) $(x).hidden = x !== s; }
   function paso(p) {
-    for (const x of ['formula', 'datos', 'resultado']) $('paso-' + x).hidden = x !== p;
+    for (const x of PASOS) $('paso-' + x).hidden = x !== p;
+    $('confianza').hidden = p !== 'resultado';
     window.scrollTo(0, 0);
   }
 
+  function siguiente() {
+    if (!cola.length) return cerrar();
+    const t = cola.shift();
+    q = P.crear(t.c, t);
+    q.repeticion = !!t.repeticion;
+    fichas = []; cursor = 0; puestos = null; resultado = null; elegida = null; ecuacion = null; revisiones = 0; fallo = null; primeraEleccion = null;
+    inicio = Date.now();
+    $('enunciado').textContent = q.enunciado;
+    $('figura').replaceChildren(...(t.c.figura ? [dibujo(t.c.figura)] : []));
+    $('pista').textContent = ''; $('motivo').value = ''; $('motivo-mala').value = '';
+    $('form-mala').hidden = true;
+    $('avance').firstElementChild.style.transform = `scaleX(${hechas / total})`;
+    muestra('pregunta'); paso('eleccion');
+  }
+
+  // ---- Elegir camino: no se avisa antes de si se deduce o es de memoria ----
+  $('con-formula').addEventListener('click', () => {
+    primeraEleccion = 'formula';
+    if (q.c.formula) { teclas(); pintar(); return paso('formula'); }
+    $('pista').textContent = 'Esta no sale de una fórmula: hay que saberla.';
+    aOpciones();
+  });
+  $('con-opciones').addEventListener('click', () => {
+    primeraEleccion = 'opciones';
+    if (!q.conFormula) return aOpciones();
+    $('pista').textContent = 'Esta sí se deduce. Escribe primero la fórmula.';
+    teclas(); pintar(); paso('formula');
+  });
+
   // ---- Lienzo y teclado ----
-  const TECLAS = [
-    'P', 'U', 'I', 'cosφ', 'η', 'R',
-    '7', '8', '9', '(', ')', '⌫',
-    '4', '5', '6', '×', '÷', '√',
-    '1', '2', '3', '+', '−', 'x²',
-    '0', ',', '=', '◀', '▶', 'Listo'];
+  const FIJAS = ['7', '8', '9', '(', ')', '⌫', '4', '5', '6', '×', '÷', '√', '1', '2', '3', '+', '−', 'x²', '0', ',', '=', '◀', '▶', 'Listo'];
   const NOMBRE = { '⌫': 'Borrar', '◀': 'Mover a la izquierda', '▶': 'Mover a la derecha', '√': 'Raíz cuadrada', 'x²': 'Al cuadrado' };
-  for (const t of TECLAS) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = t;
-    if (NOMBRE[t]) b.setAttribute('aria-label', NOMBRE[t]);
-    if (t in UNIDAD) b.className = 'v';
-    if (t === 'cosφ') b.classList.add('largo');
-    if (t === 'Listo') b.className = 'listo';
-    b.addEventListener('click', () => pulsar(t));
-    $('teclado').append(b);
+  let letras = [];
+  function teclas() {
+    letras = [...Object.keys(q.c.vars), ...q.c.extra].slice(0, 6).sort((a, b) => a.localeCompare(b, 'es'));
+    $('teclado').replaceChildren(...[...letras, ...FIJAS].map(t => {
+      const b = crea('button', t, letras.includes(t) ? 'v' : t === 'Listo' ? 'listo' : '');
+      b.type = 'button';
+      if (t === 'cosφ') b.classList.add('largo');
+      if (NOMBRE[t]) b.setAttribute('aria-label', NOMBRE[t]);
+      b.addEventListener('click', () => pulsar(t));
+      return b;
+    }));
   }
   function pulsar(t) {
-    if (t === 'Listo') return aDatos();
+    if (t === 'Listo') return trasFormula();
     if (t === '⌫') { if (cursor) fichas.splice(--cursor, 1); }
     else if (t === '◀') cursor = Math.max(0, cursor - 1);
     else if (t === '▶') cursor = Math.min(fichas.length, cursor + 1);
@@ -53,38 +118,44 @@
     pintar();
   }
   addEventListener('keydown', e => {
-    if ($('paso-formula').hidden || $('pregunta').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ($('paso-formula').hidden || $('pregunta').hidden || $('estudiar').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.tagName === 'BUTTON' && e.key === 'Enter') return;
-    const t = { Backspace: '⌫', ArrowLeft: '◀', ArrowRight: '▶', Enter: 'Listo', '*': '×', '/': '÷', '-': '−', '.': ',', '^': 'x²', p: 'P', u: 'U', i: 'I', c: 'cosφ', r: 'R' }[e.key] || e.key;
-    if (TECLAS.includes(t)) { e.preventDefault(); pulsar(t); }
+    const t = { Backspace: '⌫', ArrowLeft: '◀', ArrowRight: '▶', Enter: 'Listo', '*': '×', '/': '÷', '-': '−', '.': ',', '^': 'x²', c: 'cosφ' }[e.key]
+      || letras.find(l => l === e.key) || letras.find(l => l.toLowerCase() === e.key.toLowerCase()) || e.key;
+    if (FIJAS.includes(t) || letras.includes(t)) { e.preventDefault(); pulsar(t); }
   });
   function pintar() {
     const l = $('lienzo');
     l.replaceChildren();
     fichas.forEach((t, i) => {
-      if (i === cursor) l.append(document.createElement('i'));
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = t; b.tabIndex = -1;
+      if (i === cursor) l.append(crea('i'));
+      const b = crea('button', t);
+      b.type = 'button'; b.tabIndex = -1;
       b.addEventListener('click', () => { cursor = i + 1; pintar(); });
       l.append(b);
     });
-    if (cursor === fichas.length) l.append(document.createElement('i'));
+    if (cursor === fichas.length) l.append(crea('i'));
     $('aviso').textContent = '';
     $('lectura').replaceChildren();
-    try { arbol = F.leer(fichas); $('lectura').append(F.dibujar(arbol)); } catch { arbol = null; }
+    try { $('lectura').append(F.dibujar(F.leer(fichas))); } catch { /* a medio escribir */ }
+  }
+  function trasFormula() {
+    try { ecuacion = F.comoEcuacion(F.leer(fichas), q.c.incognita); }
+    catch (e) { $('aviso').textContent = e.message; return; }
+    $('pista').textContent = '';
+    if (q.c.tipo === 'calculo') aDatos(); else aOpciones();
   }
 
-  // ---- Datos ----
+  // ---- Datos y resultado ----
   function aDatos() {
-    try { ecuacion = F.comoEcuacion(F.leer(fichas), INC); }
-    catch (e) { $('aviso').textContent = e.message; return; }
     $('tu-formula').replaceChildren(F.dibujar(ecuacion));
     const f = $('datos');
     f.replaceChildren();
-    for (const v of F.variables(ecuacion)) if (v !== INC) {
-      const l = document.createElement('label'), i = document.createElement('input'), u = document.createElement('span');
-      i.name = v; i.inputMode = 'decimal'; i.autocomplete = 'off'; u.textContent = UNIDAD[v];
-      l.append(v, i, u); f.append(l);
+    for (const v of F.variables(ecuacion)) if (v !== q.c.incognita) {
+      const l = crea('label', v), i = crea('input'), u = crea('span', q.c.vars[v]?.unidad === 'pares' ? '' : q.c.vars[v]?.unidad || '');
+      i.name = v; i.inputMode = 'decimal'; i.autocomplete = 'off';
+      if (puestos && v in puestos) i.value = P.cifras(puestos[v]);
+      l.append(i, u); f.append(l);
     }
     $('aviso-datos').textContent = '';
     paso('datos');
@@ -97,110 +168,204 @@
     return /^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
   }
   $('volver').addEventListener('click', () => paso('formula'));
-
-  // ---- Resultado ----
-  $('datos').addEventListener('submit', async ev => {
+  $('revisar').addEventListener('click', () => { revisiones++; paso('formula'); });
+  $('datos').addEventListener('submit', ev => {
     ev.preventDefault();
-    const puestos = {};
+    const v = {};
     for (const i of $('datos').querySelectorAll('input')) {
-      puestos[i.name] = aNumero(i.value);
-      if (Number.isNaN(puestos[i.name])) { $('aviso-datos').textContent = 'Falta el valor de ' + i.name; i.focus(); return; }
+      v[i.name] = aNumero(i.value);
+      if (Number.isNaN(v[i.name])) { $('aviso-datos').textContent = 'Falta el valor de ' + i.name; i.focus(); return; }
     }
-    const r = F.resolver(ecuacion, INC, puestos), v = VERDAD(datos);
-    const formulaBien = F.equivalente(ecuacion, INC, AZAR, VERDAD);
-    const bien = formulaBien && r !== null && Math.abs(r / v - 1) < 0.01;
-    fallo = bien ? null : tipoDeFallo(formulaBien, r, v, puestos);
-    $('resultado').textContent = r === null ? 'No sale ningún valor' : `I = ${Math.abs(r) < 0.01 && r ? r.toExponential(1).replace('.', ',') : num(r)} A`;
-    $('veredicto').textContent = bien ? 'Correcto.' : 'No es correcto. Mira el resultado: ¿es una intensidad creíble para este motor?';
-    $('veredicto').className = bien ? 'bien' : 'mal';
-    $('porque').hidden = bien;
-    $('explicacion').hidden = true;
-    $('otra').hidden = !bien;
+    document.activeElement?.blur();
+    puestos = v;
+    resultado = F.resolver(ecuacion, q.c.incognita, puestos);
+    $('resultado').textContent = resultado === null ? 'No sale ningún valor' : `${q.c.incognita} = ${P.conUnidad(resultado, q.unidad)}`;
     paso('resultado');
-    await registrar('respuesta', {
-      pregunta: 'muestra-intensidad-trifasica', datos, formula: fichas.join(' '), puestos,
-      resultado: r, correcto: v, acierto: bien, formulaBien, fallo: fallo?.tipo ?? null
-    });
   });
-  function tipoDeFallo(formulaBien, r, v, puestos) {
-    const cerca = x => r !== null && Math.abs(r / v / x - 1) < 0.01;
-    if (formulaBien) {
-      if (Math.abs(puestos.P * 1000 / datos.P - 1) < 0.001) return { tipo: 'unidades', texto: 'Tu fórmula está bien. La potencia había que ponerla en vatios, no en kilovatios.' };
-      return { tipo: 'datos', texto: 'Tu fórmula está bien. Has puesto algún dato distinto del enunciado.' };
+
+  // ---- Opciones ----
+  function aOpciones() {
+    $('mi-formula').replaceChildren(...(ecuacion ? [F.dibujar(ecuacion)] : []));
+    $('opciones').replaceChildren(...q.opciones.map(o => {
+      const b = crea('button', o.t);
+      b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => {
+        elegida = o;
+        for (const x of $('opciones').children) x.setAttribute('aria-pressed', x === b);
+        $('confianza').hidden = false;
+      });
+      return b;
+    }));
+    paso('opciones');
+  }
+
+  // ---- Respuesta ----
+  $('seguro').addEventListener('click', () => responder(true));
+  $('dudo').addEventListener('click', () => responder(false));
+  async function responder(seguro) {
+    if (!$('paso-final').hidden) return;
+    const conFormula = !!ecuacion;
+    const formulaBien = conFormula ? P.formulaBien(q.c, ecuacion) : null;
+    let acierto;
+    if (puestos) {
+      acierto = formulaBien && resultado !== null && Math.abs(resultado / q.verdad - 1) < 0.01;
+      if (!acierto) fallo = P.fallo(q, formulaBien, resultado, puestos);
+    } else {
+      acierto = !!elegida.ok && formulaBien !== false;
+      if (!elegida.ok) fallo = { tipo: elegida.tipo, porque: elegida.porque };
+      else if (!acierto) fallo = { tipo: 'formula', porque: 'Has elegido bien, pero la fórmula que has escrito no es la correcta.' };
+      $('pista').textContent = '';
+      [...$('opciones').children].forEach((b, i) => {
+        const o = q.opciones[i];
+        b.disabled = true;
+        if (o.ok) { b.className = 'ok'; b.append(crea('span', '✓')); }
+        else if (o === elegida) { b.className = 'no'; b.append(crea('span', '✗')); }
+      });
     }
-    if (cerca(Math.sqrt(3))) return { tipo: 'raiz-de-3', texto: 'Te falta √3. Sin él, calculas como si el motor fuera monofásico.' };
-    if (cerca(3)) return { tipo: 'raiz-de-3', texto: 'Tienes √3 en el lado contrario: multiplica donde debía dividir.' };
-    if (cerca(datos['cosφ'])) return { tipo: 'factor-de-potencia', texto: 'Te falta cos φ. Has tratado la potencia activa como si fuera la aparente.' };
-    if (cerca((datos.U * datos['cosφ']) ** 2)) return { tipo: 'parentesis', texto: 'Las letras son las correctas, pero falta el paréntesis: así solo √3 divide, y U y cos φ quedan multiplicando.' };
-    return { tipo: 'formula', texto: 'La fórmula no es la de la potencia en trifásica.' };
+    const v = $('veredicto');
+    v.textContent = acierto ? (seguro ? 'Correcto' : 'Correcto, pero con dudas: volverá a salir pronto') : elegida?.ok ? 'La opción es buena, la fórmula no' : 'No es correcto';
+    v.className = acierto ? 'bien' : 'mal';
+    $('porque').hidden = acierto; $('explicacion').hidden = true; $('siguiente').hidden = !acierto; $('mala').hidden = false;
+    $('siguiente').textContent = cola.length || (!acierto && !q.repeticion) ? 'Siguiente' : 'Terminar';
+    $('paso-final').hidden = false; $('confianza').hidden = true; $('revisar').hidden = $('creible').hidden = true;
+    if (acierto) explicar();
+    v.focus({ preventScroll: true });
+    if (!q.repeticion) {
+      hechas++;
+      if (acierto && seguro) marcador.bien++;
+      else if (acierto) marcador.dudas++;
+      else { if (seguro) marcador.seguroMal++; marcador.fallos[fallo.tipo] = (marcador.fallos[fallo.tipo] || 0) + 1; }
+      // Lo fallado vuelve al final de la sesión, con otro enunciado, sin contar para el repaso.
+      if (!acierto) cola.push({ c: q.c, anterior: q.variante, repeticion: true });
+    }
+    await registrar('respuesta', {
+      pregunta: q.c.id, rev: q.c.rev, modo: puestos ? 'formula' : conFormula ? 'formula+opciones' : 'opciones', variante: q.variante, enunciado: q.enunciado,
+      primeraEleccion: q.c.formula && !q.conFormula ? null : primeraEleccion, seDeduce: !!q.c.formula, formula: conFormula ? fichas.join(' ') : null, formulaBien, puestos, resultado,
+      opciones: puestos ? null : q.opciones.map(o => o.t), elegida: puestos ? null : elegida.t, correcta: q.correcta,
+      acierto, seguro, fallo: fallo?.tipo ?? null, revisiones, segundos: Math.round((Date.now() - inicio) / 1000), libre, repeticion: q.repeticion
+    });
+  }
+  function explicar() {
+    const x = $('explicacion'), e = q.c.explicacion;
+    x.replaceChildren();
+    if (fallo) x.append(crea('p', fallo.porque, 'tuyo'));
+    if (e.dibujo) x.append(dibujo(e.dibujo));
+    x.append(crea('p', P.rellena(e.texto, q.m)));
+    if (q.c.formula) x.append(pintaFormula(q.c.formula));
+    if (e.piezas) {
+      const l = crea('div', '', 'piezas');
+      for (const [a, b] of e.piezas) { const d = crea('div'); d.append(crea('b', P.rellena(a, q.m)), crea('span', P.rellena(b, q.m))); l.append(d); }
+      x.append(l);
+    }
+    if (e.tabla) {
+      const t = crea('table'), fila = (cs, tag, n) => { const r = crea('tr'); cs.forEach(c => r.append(crea(tag, P.rellena(c, q.m), n === e.tabla.marca ? 'marca' : ''))); t.append(r); };
+      fila(e.tabla.cabeza, 'th'); e.tabla.filas.forEach((f, i) => fila(f, 'td', i));
+      x.append(t);
+    }
+    if (e.despeje) {
+      if (e.despeje !== q.c.formula) x.append(pintaFormula(e.despeje));
+      x.append(F.dibujar(F.leer(F.partir(e.despeje).flatMap(t => t in q.datos ? [...P.cifras(q.datos[t])] : [t]))));
+      x.append(crea('p', `${q.c.incognita} = ${q.correcta}`, 'tuyo'));
+    }
+    x.hidden = false; $('porque').hidden = true; $('siguiente').hidden = false;
   }
   $('ver').addEventListener('click', async () => {
     const motivo = $('motivo').value.trim();
-    const x = $('explicacion');
-    x.replaceChildren();
-    const p = (t, padre = x) => { const e = document.createElement('p'); e.textContent = t; padre.append(e); };
-    const formula = s => x.append(F.dibujar(F.leer(s.split(' '))));
-    p(fallo.texto);
-    formula('P = √ 3 × U × I × cosφ');
-    const l = document.createElement('div');
-    l.className = 'piezas';
-    for (const [a, b] of [
-      ['√3', 'las tres fases, con tensión y corriente de línea'],
-      ['U · I', `la tensión (${datos.U} V) por la corriente que buscas`],
-      ['cos φ', `solo el ${num(datos['cosφ'] * 100, 0)} % se convierte en potencia activa`]]) {
-      const d = document.createElement('div'), n = document.createElement('b'), s = document.createElement('span');
-      n.textContent = a; s.textContent = b; d.append(n, s); l.append(d);
-    }
-    x.append(l);
-    p('Los tres multiplican a I, así que pasan dividiendo:');
-    formula('I = P ÷ ( √ 3 × U × cosφ )');
-    formula(`I = ${[...String(datos.P)].join(' ')} ÷ ( √ 3 × ${[...String(datos.U)].join(' ')} × ${[...num(datos['cosφ'])].join(' ')} )`);
-    p(`Resultado: ${num(VERDAD(datos))} A.`);
-    x.hidden = false; $('porque').hidden = true; $('otra').hidden = false;
-    await registrar('motivo', { pregunta: 'muestra-intensidad-trifasica', fallo: fallo.tipo, motivo });
+    document.activeElement?.blur();
+    explicar();
+    if (motivo) await registrar('motivo', { pregunta: q.c.id, fallo: fallo.tipo, motivo, libre });
   });
-  $('otra').addEventListener('click', nueva);
+  $('siguiente').addEventListener('click', () => { $('revisar').hidden = $('creible').hidden = false; siguiente(); });
+  $('mala').addEventListener('click', () => { $('form-mala').hidden = !$('form-mala').hidden; if (!$('form-mala').hidden) $('motivo-mala').focus(); });
+  $('form-mala').addEventListener('submit', async e => {
+    e.preventDefault();
+    await registrar('mala', { pregunta: q.c.id, rev: q.c.rev, variante: q.variante, enunciado: q.enunciado, motivo: $('motivo-mala').value.trim() });
+    cola = cola.filter(t => t.c.id !== q.c.id);
+    $('form-mala').hidden = true; $('mala').hidden = true;
+    $('revisar').hidden = $('creible').hidden = false; siguiente();
+  });
 
-  // ---- Guardado, envío y estado ----
+  // ---- Cierre ----
+  const FALLOS = {
+    unidades: 'unidades', datos: 'copiar mal un dato', formula: 'fórmula equivocada', 'raiz-de-3': '√3', 'factor-de-potencia': 'olvidar cos φ', parentesis: 'paréntesis',
+    despeje: 'despejar', cuadrado: 'el cuadrado', 'ida-y-vuelta': 'ida y vuelta del cable', 'serie-paralelo': 'serie y paralelo', inversa: 'dejar la inversa', 'suma-directa': 'sumar R y X',
+    'estrella-triangulo': 'estrella y triángulo', confundir: 'confundir dos conceptos', dato: 'dato de memoria', multiplicador: 'número de ceros', orden: 'cambiar el orden', conversion: 'pasar de base'
+  };
+  const mayor = f => Object.entries(f).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, n]) => `${FALLOS[t] || t} (${n})`).join(', ');
+  const fila = (t, v, s) => { const li = crea('li'), d = crea('div', t); if (s) d.append(crea('small', s)); li.append(d, crea('b', v)); return li; };
+  function cerrar() {
+    muestra('cierre');
+    $('cierre-titulo').textContent = libre ? 'Práctica terminada' : 'Sesión terminada';
+    $('cierre-datos').replaceChildren(
+      fila('Sabidas', `${marcador.bien} de ${hechas}`),
+      fila('Acertadas con dudas', marcador.dudas),
+      fila('Falladas estando seguro', marcador.seguroMal, 'Son las más peligrosas en el examen.'),
+      ...(Object.keys(marcador.fallos).length ? [fila('Fallos: ' + mayor(marcador.fallos), '')] : []));
+    $('atasco').value = $('pega').value = '';
+    if (!libre) sincronizar('fin de sesión');
+  }
+  $('form-cierre').addEventListener('submit', async e => {
+    e.preventDefault();
+    await registrar('cierre', { ...marcador, hechas, libre, atasco: $('atasco').value.trim(), pega: $('pega').value.trim() });
+    sincronizar('fin de sesión');
+    pintarInicio();
+  });
+
+  // ---- Guardado, sincronización y estado ----
   const instalada = () => matchMedia('(display-mode: standalone)').matches;
   let ultimoError = '';
 
   async function registrar(tipo, d) {
     await E.guardar(tipo, { conexion: navigator.onLine, instalada: instalada(), ...d });
-    enviar('app abierta');
+    if (!navigator.onLine) segundoPlano();
+    estado();
   }
-  async function enviar(origen) {
-    try {
-      const reg = await navigator.serviceWorker?.getRegistration();
-      await reg?.sync?.register('enviar');
-    } catch { /* sin envío en segundo plano: queda el envío con la app abierta */ }
-    if (navigator.onLine) {
-      try { await E.enviar(origen); ultimoError = ''; }
-      catch (e) { ultimoError = e instanceof TypeError ? 'No se ha podido conectar. Se reintentará solo.' : e.message; }
+  async function segundoPlano() {
+    try { await (await navigator.serviceWorker?.getRegistration())?.sync?.register('enviar'); } catch { /* queda el envío con la app abierta */ }
+  }
+  async function sincronizar(origen) {
+    if (!navigator.onLine) segundoPlano();
+    else {
+      try {
+        await E.enviar(origen);
+        if (await E.traer()) { banco = await E.ajuste('banco'); if (!$('inicio').hidden) pintarInicio(); }
+        ultimoError = '';
+      } catch (e) { ultimoError = e instanceof TypeError ? 'No se ha podido conectar. Se reintentará solo.' : e.message; }
     }
     estado();
   }
   async function estado() {
-    const ev = await E.eventos();
-    const pend = ev.filter(e => !e.enviado).length;
+    const ev = await E.eventos(), pend = ev.filter(e => !e.enviado).length;
+    $('punto').textContent = pend || '';
+    if ($('progreso').hidden) return;
     const ult = await E.ajuste('ultimoEnvio'), clave = await E.ajuste('clave');
     const lista = !!navigator.serviceWorker?.controller && (await caches.keys()).some(k => k.startsWith('app-estudio-'));
-    const sin = ev.some(e => e.tipo === 'apertura' && !e.conexion);
-    $('punto').textContent = pend || '';
+    const sin = ev.some(e => e.tipo === 'apertura' && !e.conexion && !e.dispositivo);
     const filas = [
-      [instalada(), 'Instalada como app', instalada() ? 'Abierta desde su icono.' : 'Ahora está abierta en el navegador.'],
-      [lista, 'Descargada para usar sin conexión', lista ? '' : 'Descargando. Espera unos segundos con conexión.'],
-      [sin, 'Abierta sin conexión', sin ? 'Ya ha arrancado en modo avión.' : 'Ciérrala, pon el modo avión y ábrela.'],
+      [instalada(), 'Instalada como app', instalada() ? '' : 'Ahora está abierta en el navegador.'],
+      [lista && !!banco, 'Lista para usar sin conexión', lista && banco ? '' : banco ? 'Descargando la app.' : 'Faltan las preguntas.'],
+      [sin, 'Abierta alguna vez sin conexión', sin ? '' : 'Pon el modo avión con el wifi apagado y ábrela.'],
       [!!clave, 'Clave de envío', clave ? 'Guardada en este dispositivo.' : 'Falta ponerla, abajo.'],
-      [!pend && !!ult, pend ? `${pend} registros esperando a enviarse` : 'Todo enviado',
-        ultimoError || (ult ? `Último envío: ${new Date(ult.hora).toLocaleString('es-ES')}, ${ult.origen}.` : 'Todavía no se ha enviado nada.')]
+      [!pend && !!ult, pend ? `${pend} registros esperando a enviarse` : 'Todo enviado', ultimoError || (ult ? `Último envío: ${new Date(ult.hora).toLocaleString('es-ES')}, ${ult.origen}.` : 'Todavía no se ha enviado nada.')]
     ];
     $('estado').replaceChildren(...filas.map(([ok, t, s]) => {
-      const li = document.createElement('li'), m = document.createElement('span'), d = document.createElement('div'), p = document.createElement('small');
-      m.textContent = ok ? '✓' : '○'; m.className = ok ? 'bien' : ''; p.textContent = s;
-      d.append(t, p); li.append(m, d); return li;
+      const li = crea('li'), d = crea('div', t);
+      d.append(crea('small', s)); li.append(crea('span', ok ? '✓' : '○', ok ? 'bien' : ''), d);
+      return li;
     }));
     $('form-clave').hidden = !!clave && !/clave/.test(ultimoError);
+
+    const r = ev.filter(e => e.tipo === 'respuesta' && e.modo && !e.libre && !e.repeticion);
+    const est = Repaso.estados(ev), fallos = {};
+    r.forEach(e => { if (e.fallo) fallos[e.fallo] = (fallos[e.fallo] || 0) + 1; });
+    const seg = r.filter(e => e.seguro), elegidas = r.filter(e => e.primeraEleccion);
+    const pct = (a, b) => b.length ? num(100 * a.length / b.length, 0) + ' %' : '–';
+    $('metricas').replaceChildren(
+      fila('Te las sabes', `${[...est.values()].filter(s => s.sabida).length} de ${banco ? banco.conceptos.length : 0}`, 'Seguro y bien tres días distintos.'),
+      fila('Aciertos', pct(r.filter(e => e.acierto), r)),
+      fila('Fallos estando seguro', pct(seg.filter(e => !e.acierto), seg)),
+      fila('Aciertas si se deduce o es de memoria', pct(elegidas.filter(e => (e.primeraEleccion === 'formula') === e.seDeduce), elegidas)),
+      fila('Tus fallos típicos', '', mayor(fallos) || 'Todavía no hay.'));
   }
   $('form-clave').addEventListener('submit', async e => {
     e.preventDefault();
@@ -211,28 +376,35 @@
       await E.comprobarClave(c);
       await E.ponerAjuste('clave', c);
       $('clave').value = ''; $('aviso-clave').textContent = ''; ultimoError = '';
-      enviar('app abierta');
+      sincronizar('app abierta');
     } catch (x) { $('aviso-clave').textContent = x instanceof TypeError ? 'Hace falta conexión para comprobar la clave' : x.message; }
   });
-  $('enviar-ya').addEventListener('click', () => enviar('botón'));
+  $('enviar-ya').addEventListener('click', () => sincronizar('botón'));
 
   function ver(p) {
-    for (const x of ['pregunta', 'prueba']) {
-      $(x).hidden = x !== p;
-      $('ir-' + x).toggleAttribute('aria-current', x === p);
-    }
-    if (p === 'prueba') estado();
+    for (const x of ['estudiar', 'progreso']) { $(x).hidden = x !== p; $('ir-' + x).toggleAttribute('aria-current', x === p); }
+    if (p === 'progreso') estado();
   }
-  $('ir-pregunta').addEventListener('click', () => ver('pregunta'));
-  $('ir-prueba').addEventListener('click', () => ver('prueba'));
+  $('ir-estudiar').addEventListener('click', () => ver('estudiar'));
+  $('ir-progreso').addEventListener('click', () => ver('progreso'));
 
-  addEventListener('online', () => enviar('app abierta'));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) enviar('app abierta'); });
+  addEventListener('online', () => sincronizar('app abierta'));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return segundoPlano();
+    if (!$('inicio').hidden) pintarInicio();
+    sincronizar('app abierta');
+  });
   navigator.serviceWorker?.addEventListener('message', estado);
-  navigator.serviceWorker?.addEventListener('controllerchange', estado);
+  // Si llega una versión nueva y no hay sesión en marcha, se aplica al momento.
+  const habia = !!navigator.serviceWorker?.controller;
+  navigator.serviceWorker?.addEventListener('controllerchange', () => { if (habia && !$('inicio').hidden && $('progreso').hidden) location.reload(); else estado(); });
 
-  nueva();
-  navigator.serviceWorker?.register('sw.js');
-  navigator.storage?.persist?.();
-  registrar('apertura', {});
+  (async () => {
+    navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' });
+    navigator.storage?.persist?.();
+    banco = await E.ajuste('banco') || null;
+    await pintarInicio();
+    await registrar('apertura', {});
+    sincronizar('app abierta');
+  })();
 }
