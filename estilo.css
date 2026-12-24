@@ -36,8 +36,8 @@ input,textarea{width:100%;font:18px system-ui,Roboto,sans-serif;padding:11px;bor
 #resultado{margin:0;font-size:38px;font-weight:700;line-height:1.1;overflow-wrap:anywhere}
 #veredicto{margin:0;font-weight:600}.bien{color:var(--bien)}.mal{color:var(--mal)}
 #porque{display:grid;gap:10px}
-#explicacion{display:grid;gap:12px}
-#explicacion p{margin:0}
+#explicacion,#leccion{display:grid;gap:12px}
+#explicacion p,#leccion p{margin:0}
 .piezas{display:grid;gap:6px}
 .piezas div{display:grid;grid-template-columns:5.6em 1fr;gap:10px;align-items:center;background:var(--tecla);border-radius:9px;padding:9px 12px}
 .piezas b{font-size:19px}
@@ -75,3 +75,8 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #explicacion table{border-collapse:collapse;width:100%;text-align:center;font-size:18px}
 #explicacion th,#explicacion td{border:1.5px solid var(--linea);padding:8px 4px}
 #explicacion th{background:var(--tecla)}#explicacion .marca{background:light-dark(#e3effc,#1b3553);font-weight:700}
+#leccion .grande{padding:12px;border:2px solid var(--azul2);border-radius:10px}#leccion .grande math{font-size:34px}
+#leccion .piezas div{grid-template-columns:3.4em 1fr auto}#leccion .piezas i{font-style:normal;color:var(--gris)}
+#leccion h2{margin:6px 0 0}
+#paso-formula{gap:8px}#paso-formula .fila{align-items:center;justify-content:space-between}#no-la-se{flex:none;color:var(--azul2);padding:0}
+#lectura{min-height:66px}

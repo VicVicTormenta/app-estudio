@@ -5,13 +5,13 @@
   const DIAS_PARA_SABERLA = 3;
   const dia = f => { const d = new Date(f); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
 
-  // Acertar con dudas cuenta como no sabida. Las repeticiones y la práctica libre no cuentan.
+  // Acertar con dudas, o con la fórmula recién enseñada, cuenta como no sabida. Las repeticiones y la práctica libre no cuentan.
   function estados(eventos) {
     const m = new Map();
     const orden = eventos.filter(e => e.tipo === 'respuesta' && e.modo && !e.libre && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
     for (const e of orden) {
       const s = m.get(e.pregunta) || { carta: createEmptyCard(new Date(e.hora)), aciertos: [], n: 0 };
-      const bien = e.acierto && e.seguro;
+      const bien = e.acierto && e.seguro && !e.ayuda;
       s.carta = plan.next(s.carta, new Date(e.hora), bien ? Rating.Good : Rating.Again).card;
       // Aciertos seguidos en días distintos y con enunciados distintos.
       if (!bien) s.aciertos = [];
@@ -26,18 +26,28 @@
     const rev = new Map(conceptos.map(c => [c.id, c.rev]));
     return new Set(eventos.filter(e => e.tipo === 'mala' && e.rev >= rev.get(e.pregunta)).map(e => e.pregunta));
   }
+  // Fórmulas que la app aún no le ha enseñado ni él ha escrito bien.
+  function sinPresentar(conceptos, eventos) {
+    const vistas = new Set(eventos.filter(e => e.tipo === 'leccion' || (e.tipo === 'respuesta' && e.formulaBien)).map(e => e.pregunta));
+    return new Set(conceptos.filter(c => c.formula && c.simbolos && !vistas.has(c.id)).map(c => c.id));
+  }
   // Primero los repasos de más valor (peso en el examen por riesgo de olvido), mezclados; luego lo nuevo, por bloques.
   function sesion(banco, eventos, ahora, tope) {
     const est = estados(eventos), fuera = retiradas(eventos, banco.conceptos), hoy = dia(ahora);
     const vivos = banco.conceptos.filter(c => !fuera.has(c.id));
     const valor = c => c.peso * (1 - plan.get_retrievability(est.get(c.id).carta, ahora, false));
-    const repasos = vivos.filter(c => est.has(c.id) && dia(est.get(c.id).carta.due) <= hoy).sort((a, b) => valor(b) - valor(a));
-    const nuevas = vivos.filter(c => !est.has(c.id));
+    const porEnsenar = sinPresentar(vivos, eventos);
+    let cupo = (banco.formulasNuevasPorDia ?? 3) - eventos.filter(e => e.tipo === 'leccion' && e.motivo === 'nueva' && dia(e.hora) === hoy).length;
+    let aplazadas = 0;
+    const cabe = c => { if (!porEnsenar.has(c.id)) return true; if (cupo > 0) { cupo--; return true; } aplazadas++; return false; };
+    const repasos = vivos.filter(c => est.has(c.id) && dia(est.get(c.id).carta.due) <= hoy).sort((a, b) => valor(b) - valor(a)).filter(cabe);
+    const nuevas = vivos.filter(c => !est.has(c.id)).filter(cabe);
     const elegidos = repasos.slice(0, tope);
     for (let i = elegidos.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [elegidos[i], elegidos[j]] = [elegidos[j], elegidos[i]]; }
     const cola = elegidos.concat(nuevas.slice(0, Math.max(0, Math.min(tope - elegidos.length, banco.nuevasPorSesion))));
+    const manana = new Date(ahora); manana.setDate(manana.getDate() + 1);
     const futuras = vivos.filter(c => est.has(c.id)).map(c => est.get(c.id).carta.due).filter(d => dia(d) > hoy).sort((a, b) => a - b);
-    return { cola, repasos: repasos.length, nuevas: nuevas.length, vivos, est, proxima: futuras[0] };
+    return { cola, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, proxima: aplazadas ? manana : futuras[0] };
   }
-  g.Repaso = { estados, sesion, retiradas, dia };
+  g.Repaso = { estados, sesion, sinPresentar, retiradas, dia };
 })(globalThis);

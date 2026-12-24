@@ -78,6 +78,14 @@
     const azar = () => Object.fromEntries(Object.keys(c.vars).map(k => [k, k === 'cosφ' || k === 'η' ? 0.3 + Math.random() * 0.65 : 2 + Math.random() * 7]));
     return F.equivalente(ec, c.incognita, azar, d => F.resolver(buena, c.incognita, d));
   }
+  // Una fórmula cierta que no sirve para esta pregunta merece su propia explicación.
+  function casi(c, ec) {
+    const azar = () => Object.fromEntries([...Object.keys(c.vars), ...c.extra].map(k => [k, 2 + Math.random() * 7]));
+    return (c.casi || []).find(x => {
+      const otra = F.comoEcuacion(F.leer(F.partir(x.formula)), c.incognita);
+      return F.equivalente(ec, c.incognita, azar, d => F.resolver(otra, c.incognita, d));
+    });
+  }
   function fallo(q, bien, r, puestos) {
     const c = q.c;
     if (bien) {
@@ -88,5 +96,5 @@
     if (r !== null) for (const e of c.errores || []) if (Math.abs(r / valorError(c, e, q) - 1) < 0.004) return { tipo: e.tipo, porque: e.texto };
     return { tipo: 'formula', porque: 'Esa no es la fórmula que relaciona estos datos.' };
   }
-  g.Preguntas = { crear, formulaBien, fallo, rellena, cifras, num, conUnidad, mezcla };
+  g.Preguntas = { crear, formulaBien, casi, fallo, rellena, cifras, num, conUnidad, mezcla };
 })(globalThis);

@@ -7,7 +7,7 @@
   const pintaFormula = s => F.dibujar(F.leer(F.partir(s)));
 
   let banco = null, cola = [], hechas = 0, total = 0, libre = false, marcador;
-  let q, fichas, cursor, ecuacion, puestos, resultado, elegida, inicio, revisiones, primeraEleccion, fallo;
+  let q, fichas, cursor, ecuacion, puestos, resultado, elegida, inicio, porEnsenar = new Set(), ayuda, revisiones, primeraEleccion, fallo;
 
   // ---- Dibujos del banco: solo formas y texto ----
   const FORMAS = new Set(['svg', 'g', 'path', 'line', 'circle', 'ellipse', 'rect', 'text']);
@@ -38,26 +38,26 @@
       return;
     }
     const s = Repaso.sesion(banco, await E.eventos(), new Date(), TOPE);
-    const n = s.cola.length, rep = Math.min(s.repasos, TOPE);
-    $('empezar').hidden = !n; $('practicar').hidden = !s.vivos.length;
+    const n = s.cola.length, rep = Math.min(s.repasos, TOPE), form = s.cola.filter(c => s.porEnsenar.has(c.id)).length;
+    $('empezar').hidden = !n; $('practicar').hidden = s.porEnsenar.size === s.vivos.length;
     $('practicar').className = n ? 'suave' : 'fuerte';
     $('saludo').textContent = n ? (n === 1 ? 'Hoy toca 1 pregunta' : `Hoy tocan ${n} preguntas`) : 'Hoy ya has terminado';
     $('plan').textContent = n
-      ? [rep && `${rep} de repaso`, n - rep && `${n - rep} ${n - rep === 1 ? 'nueva' : 'nuevas'}`].filter(Boolean).join(' y ') + '.' + (s.repasos > TOPE ? ` Son las ${TOPE} que más valen de ${s.repasos} pendientes.` : '')
+      ? [rep && `${rep} de repaso`, n - rep && `${n - rep} ${n - rep === 1 ? 'nueva' : 'nuevas'}`].filter(Boolean).join(' y ') + '.' + (form ? ` Hoy te enseño ${form === 1 ? 'una fórmula' : form + ' fórmulas'}.` : '') + (s.repasos > TOPE ? ` Son las ${TOPE} que más valen de ${s.repasos} pendientes.` : '')
       : s.proxima ? 'El próximo repaso es el ' + s.proxima.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }) + '.' : '';
   }
   async function empezar(sinContar) {
     const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
-    libre = sinContar;
-    cola = (libre ? P.mezcla(s.vivos).slice(0, TOPE) : s.cola).map(c => ({ c, anterior: s.est.get(c.id)?.variante, test: !!s.est.get(c.id)?.sabida }));
+    libre = sinContar; porEnsenar = s.porEnsenar;
+    cola = (libre ? P.mezcla(s.vivos.filter(c => !porEnsenar.has(c.id))).slice(0, TOPE) : s.cola).map(c => ({ c, anterior: s.est.get(c.id)?.variante, test: !!s.est.get(c.id)?.sabida }));
     hechas = 0; total = cola.length;
-    marcador = { bien: 0, dudas: 0, seguroMal: 0, fallos: {} };
+    marcador = { bien: 0, dudas: 0, aprendiendo: 0, seguroMal: 0, fallos: {} };
     siguiente();
   }
   $('empezar').addEventListener('click', () => empezar(false));
   $('practicar').addEventListener('click', () => empezar(true));
 
-  const PASOS = ['eleccion', 'formula', 'datos', 'resultado', 'opciones', 'final'];
+  const PASOS = ['leccion', 'eleccion', 'formula', 'datos', 'resultado', 'opciones', 'final'];
   function muestra(s) { for (const x of ['inicio', 'pregunta', 'cierre']) $(x).hidden = x !== s; }
   function paso(p) {
     for (const x of PASOS) $('paso-' + x).hidden = x !== p;
@@ -72,13 +72,42 @@
     q.repeticion = !!t.repeticion;
     fichas = []; cursor = 0; puestos = null; resultado = null; elegida = null; ecuacion = null; revisiones = 0; fallo = null; primeraEleccion = null;
     inicio = Date.now();
-    $('enunciado').textContent = q.enunciado;
+    $('enunciado').textContent = q.enunciado; $('enunciado').hidden = false;
     $('figura').replaceChildren(...(t.c.figura ? [dibujo(t.c.figura)] : []));
     $('pista').textContent = ''; $('motivo').value = ''; $('motivo-mala').value = '';
     $('form-mala').hidden = true;
     $('avance').firstElementChild.style.transform = `scaleX(${hechas / total})`;
-    muestra('pregunta'); paso('eleccion');
+    ayuda = false;
+    muestra('pregunta');
+    if (q.conFormula && porEnsenar.has(t.c.id)) ensenar('nueva'); else paso('eleccion');
   }
+
+  // ---- Enseñar una fórmula: se muestra entera, se tapa y la escribe él desde cero ----
+  async function ensenar(motivo) {
+    const c = q.c, x = $('leccion');
+    ayuda = true; porEnsenar.delete(c.id);
+    $('leccion-titulo').textContent = (motivo === 'nueva' ? 'Fórmula nueva: ' : '') + c.nombre;
+    const g = crea('div', '', 'grande'); g.append(pintaFormula(c.formula));
+    const l = crea('div', '', 'piezas');
+    for (const [s, que, u] of c.simbolos) { const d = crea('div'); d.append(crea('b', s), crea('span', que), crea('i', u)); l.append(d); }
+    let ej;
+    if (c.ejemplo) ej = [crea('p', c.ejemplo.enunciado), pintaFormula(c.ejemplo.formula), crea('p', c.ejemplo.resultado, 'tuyo')];
+    else {
+      let o; for (let i = 0; i < 20 && (!o || o.verdad === q.verdad); i++) o = P.crear(c, { anterior: q.variante });
+      ej = [crea('p', o.enunciado), ...(c.explicacion.despeje !== c.formula ? [pintaFormula(c.explicacion.despeje)] : []), sustituida(o), crea('p', `${c.incognita} = ${o.correcta}`, 'tuyo')];
+    }
+    x.replaceChildren(g, dibujo(c.explicacion.dibujo), l, crea('p', P.rellena(c.explicacion.texto, q.m)), crea('h2', 'Ejemplo'), ...ej);
+    $('enunciado').hidden = true; $('pista').textContent = '';
+    paso('leccion');
+    await registrar('leccion', { pregunta: c.id, motivo, libre, repeticion: q.repeticion });
+  }
+  $('no-la-se').addEventListener('click', () => ensenar('no-me-la-se'));
+  $('tapar').addEventListener('click', () => {
+    $('enunciado').hidden = false;
+    fichas = []; cursor = 0;
+    teclas(); pintar(); paso('formula');
+  });
+  const sustituida = o => F.dibujar(F.leer(F.partir(o.c.explicacion.despeje).flatMap(t => t in o.datos ? [...P.cifras(o.datos[t])] : [t])));
 
   // ---- Elegir camino: no se avisa antes de si se deduce o es de memoria ----
   $('con-formula').addEventListener('click', () => {
@@ -212,7 +241,9 @@
       if (!acierto) fallo = P.fallo(q, formulaBien, resultado, puestos);
     } else {
       acierto = !!elegida.ok && formulaBien !== false;
-      if (!elegida.ok) fallo = { tipo: elegida.tipo, porque: elegida.porque };
+      const casi = formulaBien === false && P.casi(q.c, ecuacion);
+      if (casi) fallo = { tipo: 'formula', porque: casi.texto };
+      else if (!elegida.ok) fallo = { tipo: elegida.tipo, porque: elegida.porque };
       else if (!acierto) fallo = { tipo: 'formula', porque: 'Has elegido bien, pero la fórmula que has escrito no es la correcta.' };
       $('pista').textContent = '';
       [...$('opciones').children].forEach((b, i) => {
@@ -223,26 +254,27 @@
       });
     }
     const v = $('veredicto');
-    v.textContent = acierto ? (seguro ? 'Correcto' : 'Correcto, pero con dudas: volverá a salir pronto') : elegida?.ok ? 'La opción es buena, la fórmula no' : 'No es correcto';
+    v.textContent = acierto ? (ayuda ? 'Correcto. Volverá a salir para que se te quede' : seguro ? 'Correcto' : 'Correcto, pero con dudas: volverá a salir pronto') : elegida?.ok ? 'La opción es buena, la fórmula no' : 'No es correcto';
     v.className = acierto ? 'bien' : 'mal';
     $('porque').hidden = acierto; $('explicacion').hidden = true; $('siguiente').hidden = !acierto; $('mala').hidden = false;
-    $('siguiente').textContent = cola.length || (!acierto && !q.repeticion) ? 'Siguiente' : 'Terminar';
+    $('siguiente').textContent = cola.length || ((!acierto || ayuda) && !q.repeticion) ? 'Siguiente' : 'Terminar';
     $('paso-final').hidden = false; $('confianza').hidden = true; $('revisar').hidden = $('creible').hidden = true;
     if (acierto) explicar();
     v.focus({ preventScroll: true });
     if (!q.repeticion) {
       hechas++;
-      if (acierto && seguro) marcador.bien++;
+      if (ayuda) marcador.aprendiendo++;
+      else if (acierto && seguro) marcador.bien++;
       else if (acierto) marcador.dudas++;
       else { if (seguro) marcador.seguroMal++; marcador.fallos[fallo.tipo] = (marcador.fallos[fallo.tipo] || 0) + 1; }
-      // Lo fallado vuelve al final de la sesión, con otro enunciado, sin contar para el repaso.
-      if (!acierto) cola.push({ c: q.c, anterior: q.variante, repeticion: true });
+      // Lo fallado o recién enseñado vuelve al final de la sesión, con otro enunciado, sin contar para el repaso.
+      if (!acierto || ayuda) cola.push({ c: q.c, anterior: q.variante, repeticion: true });
     }
     await registrar('respuesta', {
       pregunta: q.c.id, rev: q.c.rev, modo: puestos ? 'formula' : conFormula ? 'formula+opciones' : 'opciones', variante: q.variante, enunciado: q.enunciado,
       primeraEleccion: q.c.formula && !q.conFormula ? null : primeraEleccion, seDeduce: !!q.c.formula, formula: conFormula ? fichas.join(' ') : null, formulaBien, puestos, resultado,
       opciones: puestos ? null : q.opciones.map(o => o.t), elegida: puestos ? null : elegida.t, correcta: q.correcta,
-      acierto, seguro, fallo: fallo?.tipo ?? null, revisiones, segundos: Math.round((Date.now() - inicio) / 1000), libre, repeticion: q.repeticion
+      acierto, seguro, fallo: fallo?.tipo ?? null, ayuda, revisiones, segundos: Math.round((Date.now() - inicio) / 1000), libre, repeticion: q.repeticion
     });
   }
   function explicar() {
@@ -264,7 +296,7 @@
     }
     if (e.despeje) {
       if (e.despeje !== q.c.formula) x.append(pintaFormula(e.despeje));
-      x.append(F.dibujar(F.leer(F.partir(e.despeje).flatMap(t => t in q.datos ? [...P.cifras(q.datos[t])] : [t]))));
+      x.append(sustituida(q));
       x.append(crea('p', `${q.c.incognita} = ${q.correcta}`, 'tuyo'));
     }
     x.hidden = false; $('porque').hidden = true; $('siguiente').hidden = false;
@@ -298,6 +330,7 @@
     $('cierre-titulo').textContent = libre ? 'Práctica terminada' : 'Sesión terminada';
     $('cierre-datos').replaceChildren(
       fila('Sabidas', `${marcador.bien} de ${hechas}`),
+      ...(marcador.aprendiendo ? [fila('Fórmulas que estás aprendiendo', marcador.aprendiendo, 'No cuentan como fallo.')] : []),
       fila('Acertadas con dudas', marcador.dudas),
       fila('Falladas estando seguro', marcador.seguroMal, 'Son las más peligrosas en el examen.'),
       ...(Object.keys(marcador.fallos).length ? [fila('Fallos: ' + mayor(marcador.fallos), '')] : []));
@@ -355,13 +388,14 @@
     }));
     $('form-clave').hidden = !!clave && !/clave/.test(ultimoError);
 
-    const r = ev.filter(e => e.tipo === 'respuesta' && e.modo && !e.libre && !e.repeticion);
+    const r = ev.filter(e => e.tipo === 'respuesta' && e.modo && !e.libre && !e.repeticion && !e.ayuda);
     const est = Repaso.estados(ev), fallos = {};
     r.forEach(e => { if (e.fallo) fallos[e.fallo] = (fallos[e.fallo] || 0) + 1; });
     const seg = r.filter(e => e.seguro), elegidas = r.filter(e => e.primeraEleccion);
     const pct = (a, b) => b.length ? num(100 * a.length / b.length, 0) + ' %' : '–';
     $('metricas').replaceChildren(
       fila('Te las sabes', `${[...est.values()].filter(s => s.sabida).length} de ${banco ? banco.conceptos.length : 0}`, 'Seguro y bien tres días distintos.'),
+      ...(banco ? [fila('Fórmulas vistas', `${banco.conceptos.filter(c => c.formula).length - Repaso.sinPresentar(banco.conceptos, ev).size} de ${banco.conceptos.filter(c => c.formula).length}`)] : []),
       fila('Aciertos', pct(r.filter(e => e.acierto), r)),
       fila('Fallos estando seguro', pct(seg.filter(e => !e.acierto), seg)),
       fila('Aciertas si se deduce o es de memoria', pct(elegidas.filter(e => (e.primeraEleccion === 'formula') === e.seDeduce), elegidas)),

@@ -7,7 +7,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
 (async () => {
   let s = await servir();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'perfil-')), subidos = {};
-  let corta = false, n = 0;
+  let corta = false, n = 0, noSe = false; const lecciones = [];
   const abrir = async (d = dir) => {
     const c = await chromium.launchPersistentContext(d, { viewport: { width: 360, height: 720 }, deviceScaleFactor: 2, hasTouch: true, timezoneId: 'Europe/Madrid' });
     await c.route('https://api.github.com/**', async r => {
@@ -37,7 +37,10 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   const contesta = async (p, modo, sufijo) => {
     const c = await concepto(p), info = await p.evaluate(() => document.querySelector('#figura').childElementCount);
     if (sufijo) await foto(p, sufijo + '-1-enunciado');
-    await p.tap(c.formula ? '#con-formula' : '#con-opciones');
+    const leccion = await p.isVisible('#paso-leccion');
+    if (leccion) { lecciones.push(c.id); await foto(p, 'l-' + c.id); ok(!(await p.isVisible('#enunciado')) && !/[{}]|undefined|NaN/.test(await p.innerText('#leccion')), 'lección: ' + c.id); await p.tap('#tapar'); ok((await p.locator('#lienzo button').count()) === 0, 'lienzo vacío tras la lección'); }
+    else await p.tap(c.formula ? '#con-formula' : '#con-opciones');
+    if (!leccion && noSe) { noSe = false; await p.tap('#no-la-se'); ok(await p.isVisible('#paso-leccion'), 'no me la sé'); await p.tap('#tapar'); }
     if (c.formula) {
       const mala = c.errores?.[c.id === 'potencia-trifasica-i' ? 4 : 0];
       await escribe(p, modo === 'mal' && mala ? mala.formula : c.formula);
@@ -84,29 +87,40 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await p.tap('#ir-progreso'); await p.fill('#clave', 'mala'); await p.tap('text=Guardar clave'); await p.waitForTimeout(200);
   ok(/no vale/.test(await p.textContent('#aviso-clave')), 'clave mala avisada');
   await p.fill('#clave', 'buena'); await p.tap('text=Guardar clave'); await p.waitForTimeout(600);
-  await p.tap('#ir-estudiar'); ok(/tocan 15/.test(await p.textContent('#saludo')), 'banco descargado, tocan 15'); await foto(p, '0-inicio');
+  await p.tap('#ir-estudiar'); ok(/tocan 10/.test(await p.textContent('#saludo')), 'banco descargado, tocan 10, con 3 fórmulas'); await foto(p, '0-inicio');
   await c.close(); s.closeAllConnections(); s.close();
 
   // Sin conexión y con el servidor apagado: sesión entera.
   const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = c.pages()[0]; p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto('http://localhost:8123/'); await p.waitForSelector('#empezar:visible'); return [c, p]; };
   [c, p] = await seguirSin();
-  ok(/tocan 15/.test(await p.textContent('#saludo')), 'abre sin conexión con las preguntas');
+  ok(/tocan 10/.test(await p.textContent('#saludo')), 'abre sin conexión con las preguntas');
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible');
-  const orden = [];
-  while (await p.isVisible('#pregunta') && n < 40) {
-    const modo = n === 0 ? 'mal' : n === 4 ? 'mal' : n === 2 ? 'duda' : 'bien';
-    orden.push((await contesta(p, n < 15 ? modo : 'bien', n === 0 ? 'a' : n === 4 ? 'b' : n === 13 ? 'c' : ''))?.id); n++;
-    if (n === 12) { await p.tap('#mala'); await p.fill('#motivo-mala', 'prueba'); await p.tap('text=Retirar la pregunta'); } else await p.tap('#siguiente');
-    await p.waitForTimeout(40);
-  }
-  ok(orden[0] && orden[0] === orden[15], 'lo fallado vuelve al final'); console.log('preguntas vistas', orden.length);
-  await foto(p, '8-cierre');
-  await p.fill('#atasco', 'nada'); await p.tap('#form-cierre button'); await p.waitForTimeout(200);
-  ok(/terminado/.test(await p.textContent('#saludo')), 'día terminado: ' + await p.textContent('#plan'));
-  await p.tap('#ir-progreso'); await p.waitForTimeout(150); await foto(p, '9-progreso');
+  const sesion = async modos => {
+    const orden = [];
+    for (let k = 0; await p.isVisible('#pregunta') && k < 40; k++) {
+      orden.push((await contesta(p, modos[k] || 'bien', modos.foto === k ? 'a' : '')).id);
+      if (modos.retira === k) { await p.tap('#mala'); await p.fill('#motivo-mala', 'prueba'); await p.tap('text=Retirar la pregunta'); } else await p.tap('#siguiente');
+      await p.waitForTimeout(30);
+    }
+    await foto(p, '8-cierre'); await p.fill('#atasco', 'nada'); await p.tap('#form-cierre button'); await p.waitForTimeout(150);
+    return orden;
+  };
+  const orden = await sesion({ 0: 'mal', foto: 0 });
+  ok(lecciones.length === 3 && orden.lastIndexOf(lecciones[2]) > 9, 'primer día: 3 lecciones, y las enseñadas vuelven al final');
+  ok(/terminado/.test(await p.textContent('#saludo')) && /25 de dic|mañana|\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
+  await p.tap('#ir-progreso'); await p.waitForTimeout(120); await foto(p, '9-progreso'); await p.tap('#ir-estudiar');
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
-  ok(r.length === 15 && r[0].fallo === 'parentesis' && !r[0].acierto && r[1].acierto, 'respuestas registradas: ' + r.map(e => e.acierto ? (e.seguro ? '1' : 'd') : '0:' + e.fallo).join(' '));
-  ok(r.filter(e => e.seDeduce && !e.acierto).length === 2, 'fórmulas buenas dadas por buenas');
+  ok(r.length === 10 && r.filter(e => e.ayuda).length === 3 && r[0].fallo === 'parentesis', 'respuestas registradas');
+  for (const dias of [1, 2]) {
+    await p.clock.setFixedTime(new Date(Date.now() + dias * 864e5)); await p.reload(); await p.waitForSelector('#empezar:visible');
+    console.log('   día', dias + 1, await p.textContent('#plan'));
+    noSe = dias === 2; await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); await sesion(dias === 2 ? { retira: 1 } : {});
+    ok(lecciones.length === [6, 8][dias - 1], 'lecciones acumuladas ' + lecciones.length);
+  }
+  ok(new Set(lecciones).size === 8, 'cada fórmula se enseña una vez');
+  const todos = await eventos(p);
+  ok(todos.some(e => e.tipo === 'leccion' && e.motivo === 'no-me-la-se'), 'botón no me la sé registrado');
+  ok(todos.filter(e => e.tipo === 'respuesta' && e.seDeduce && e.formulaBien === false).length === 1, 'fórmulas buenas dadas por buenas');
   await c.close();
 
   s = await servir(); corta = true;
@@ -119,8 +133,6 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   // Segundo dispositivo: ve lo hecho en el primero.
   [c, p] = await abrir(fs.mkdtempSync(path.join(os.tmpdir(), 'perfil-')));
   await p.tap('#ir-progreso'); await p.fill('#clave', 'buena'); await p.tap('text=Guardar clave'); await p.waitForTimeout(900); await p.tap('#ir-estudiar');
-  ok(/terminado/.test(await p.textContent('#saludo')), 'el otro dispositivo sabe lo ya estudiado');
-  // Dominada: pasa a test directo.
-  await p.evaluate(async id => { for (const d of [40, 30, 15]) await Envio.guardar('respuesta', { modo: 'formula', pregunta: id, enunciado: 'e' + d, variante: 0, acierto: true, seguro: true, enviado: 1, hora: new Date(Date.now() - d * 864e5).toISOString() }); const bd = await Envio.eventos(); return bd.length; }, 'joule-intensidad');
+  ok((await eventos(p)).filter(e => e.dispositivo).length === mios.length, 'el otro dispositivo sabe lo ya estudiado');
   await c.close(); s.closeAllConnections(); s.close();
 })().catch(e => { console.log(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 300));

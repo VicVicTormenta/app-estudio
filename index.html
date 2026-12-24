@@ -32,6 +32,12 @@
     <div id="figura"></div>
     <p id="pista" role="status"></p>
 
+    <div id="paso-leccion" class="paso" hidden>
+      <h1 id="leccion-titulo"></h1>
+      <div id="leccion"></div>
+      <button type="button" id="tapar" class="fuerte">Taparla y escribirla yo</button>
+    </div>
+
     <div id="paso-eleccion" class="paso">
       <button type="button" id="con-formula" class="suave">Escribir la fórmula</button>
       <button type="button" id="con-opciones" class="suave">Ver las opciones</button>
@@ -40,7 +46,7 @@
     <div id="paso-formula" class="paso" hidden>
       <div id="lienzo" aria-label="Tu fórmula"></div>
       <div id="lectura" aria-live="polite"></div>
-      <p id="aviso" role="status"></p>
+      <div class="fila"><p id="aviso" role="status"></p><button type="button" id="no-la-se" class="enlace">No me la sé</button></div>
       <div id="teclado"></div>
     </div>
 

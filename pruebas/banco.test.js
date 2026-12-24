@@ -23,6 +23,12 @@ ok(!e([ev(0), ev(3), ev(10, { enunciado: 'e0' })]).sabida, 'mismo enunciado'); o
 const dias = l => Math.round((e(l).carta.due - new Date(l.at(-1).hora)) / D);
 console.log('intervalos', dias([ev(0)]), dias([ev(0), ev(3)]), dias([ev(0), ev(3), ev(14)]), 'fallo', dias([ev(0, { acierto: false })]), 'duda', dias([ev(0, { seguro: false })]));
 ok(dias([ev(0, { seguro: false })]) === dias([ev(0, { acierto: false })]), 'duda igual que fallo');
-const s = Repaso.sesion(banco, [ev(0)], new Date(t0), 15); ok(s.cola.length === 14 && !s.cola.some(c => c.id === id), 'la hecha hoy no repite');
+const s = Repaso.sesion(banco, [ev(0, { formulaBien: true })], new Date(t0), 15); ok(!s.cola.some(c => c.id === id), 'la hecha hoy no repite');
+const nf = x => x.cola.filter(c => c.formula).length;
+ok(s.cola.length === 10 && nf(s) === 3, '3 fórmulas nuevas y 7 de memoria');
+const lec = banco.conceptos.filter(c => c.formula).slice(1, 4).map(c => ({ tipo: 'leccion', motivo: 'nueva', pregunta: c.id, hora: new Date(t0).toISOString() }));
+ok(nf(Repaso.sesion(banco, [ev(0, { formulaBien: true }), ...lec], new Date(t0), 15)) === 3, 'enseñadas hoy: salen sin contar otra vez, y no entran más nuevas');
+ok(!e([ev(0), ev(3), ev(10, { ayuda: true })]).sabida, 'con ayuda no cuenta');
+for (const c of banco.conceptos) if (c.formula) { ok(c.nombre && c.simbolos && F.partir(c.formula).filter(t => t in c.vars).every(t => c.simbolos.some(x => x[0] === t)), c.id + ' símbolos'); for (const x of c.casi || []) { const z = F.comoEcuacion(F.leer(F.partir(x.formula)), c.incognita); ok(!P.formulaBien(c, z) && P.casi(c, z), c.id + ' casi'); } }
 ok(!Repaso.sesion(banco, [{ tipo: 'mala', pregunta: id, rev: 1 }], new Date(t0), 15).cola.some(c => c.id === id), 'retirada');
 console.log(mal ? mal + ' fallos' : 'todo bien'); process.exit(mal ? 1 : 0);
