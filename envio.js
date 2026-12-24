@@ -1,0 +1,96 @@
+// Guardado en el dispositivo y envío al repositorio privado de resultados.
+// Lo usan la página y el service worker.
+(function (g) {
+  const REPO = 'app-estudio-resultados';
+  const DUENO = location.hostname.split('.')[0];
+  const API = 'https://api.github.com/repos/' + DUENO + '/' + REPO;
+  const id = () => crypto.randomUUID();
+
+  let abierta;
+  function abrir() {
+    return abierta ||= new Promise((ok, mal) => {
+      const p = indexedDB.open('app-estudio', 1);
+      p.onupgradeneeded = () => {
+        p.result.createObjectStore('eventos', { keyPath: 'id' });
+        p.result.createObjectStore('ajustes');
+      };
+      p.onsuccess = () => ok(p.result);
+      p.onerror = () => { abierta = null; mal(p.error); };
+    });
+  }
+  async function op(almacen, modo, fn) {
+    const bd = await abrir();
+    return new Promise((ok, mal) => {
+      const tx = bd.transaction(almacen, modo, { durability: 'strict' });
+      const r = fn(tx.objectStore(almacen));
+      tx.oncomplete = () => ok(r && r.result);
+      tx.onerror = tx.onabort = () => mal(tx.error);
+    });
+  }
+  const ajuste = k => op('ajustes', 'readonly', s => s.get(k));
+  const ponerAjuste = (k, v) => op('ajustes', 'readwrite', s => s.put(v, k));
+  const eventos = () => op('eventos', 'readonly', s => s.getAll());
+
+  async function dispositivo() {
+    let d = await ajuste('dispositivo');
+    if (!d) {
+      d = (/Android/.test(navigator.userAgent) ? 'android-' : 'pc-') + id().slice(0, 6);
+      await ponerAjuste('dispositivo', d);
+    }
+    return d;
+  }
+  async function guardar(tipo, datos) {
+    const e = { id: id(), tipo, hora: new Date().toISOString(), enviado: 0, ...datos };
+    await op('eventos', 'readwrite', s => s.put(e));
+    return e;
+  }
+
+  const base64 = t => { let s = ''; new TextEncoder().encode(t).forEach(b => { s += String.fromCharCode(b); }); return btoa(s); };
+  const cabeceras = clave => ({ Authorization: 'Bearer ' + clave, Accept: 'application/vnd.github+json' });
+
+  function explicar(estado) {
+    if (estado === 401) return 'La clave no vale o ha caducado';
+    if (estado === 403 || estado === 404) return 'La clave no tiene permiso sobre ' + REPO;
+    return 'GitHub ha respondido con el error ' + estado;
+  }
+  async function comprobarClave(clave) {
+    const r = await fetch(API, { headers: cabeceras(clave), cache: 'no-store' });
+    if (!r.ok) throw new Error(explicar(r.status));
+  }
+
+  async function enviarYa(origen) {
+    const clave = await ajuste('clave');
+    if (!clave) return { estado: 'sin-clave' };
+    const quien = await dispositivo();
+    let enviados = 0;
+    for (;;) {
+      const pend = (await eventos()).filter(e => !e.enviado).sort((a, b) => a.hora < b.hora ? -1 : 1);
+      if (!pend.length) break;
+      // El lote se fija antes de enviar: si se corta a medias, se reintenta el mismo fichero.
+      const lote = pend.find(e => e.lote)?.lote || pend[0].hora.replace(/[:.]/g, '-') + '_' + id().slice(0, 8);
+      let grupo = pend.filter(e => e.lote === lote);
+      if (!grupo.length) {
+        grupo = pend.slice(0, 200).map(e => ({ ...e, lote }));
+        await op('eventos', 'readwrite', s => { grupo.forEach(e => s.put(e)); });
+      }
+      const ruta = API + '/contents/resultados/' + quien + '/' + lote + '.json';
+      const cuerpo = { dispositivo: quien, enviadoPor: origen, eventos: grupo.map(({ enviado, lote, ...e }) => e) };
+      const r = await fetch(ruta, {
+        method: 'PUT', headers: cabeceras(clave),
+        body: JSON.stringify({ message: 'Resultados de ' + quien, content: base64(JSON.stringify(cuerpo, null, 1)) })
+      });
+      // 422: el fichero ya existe porque un intento anterior sí llegó.
+      const yaEstaba = r.status === 422 && (await fetch(ruta, { headers: cabeceras(clave), cache: 'no-store' })).ok;
+      if (!r.ok && !yaEstaba) throw new Error(explicar(r.status));
+      const ahora = Date.now();
+      await op('eventos', 'readwrite', s => { grupo.forEach(e => s.put({ ...e, enviado: ahora })); });
+      enviados += grupo.length;
+    }
+    if (enviados) await ponerAjuste('ultimoEnvio', { hora: Date.now(), n: enviados, origen });
+    return { estado: 'ok', enviados };
+  }
+  // Un solo envío a la vez entre página y service worker.
+  const enviar = origen => navigator.locks.request('envio', () => enviarYa(origen));
+
+  g.Envio = { REPO, DUENO, ajuste, ponerAjuste, eventos, dispositivo, guardar, comprobarClave, enviar };
+})(globalThis);

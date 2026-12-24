@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b4f9e">
+<title>Estudio eléctrico</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <button id="ir-pregunta" type="button" aria-current="page">Pregunta</button>
+  <button id="ir-prueba" type="button">Prueba <span id="punto"></span></button>
+</header>
+
+<main id="pregunta">
+  <p id="enunciado"></p>
+
+  <section id="paso-formula">
+    <div id="lienzo" aria-label="Tu fórmula"></div>
+    <div id="lectura" aria-live="polite"></div>
+    <p id="aviso" role="status"></p>
+    <div id="teclado"></div>
+  </section>
+
+  <section id="paso-datos" hidden>
+    <div id="tu-formula"></div>
+    <form id="datos"></form>
+    <p id="aviso-datos" role="status"></p>
+    <div class="fila">
+      <button type="button" id="volver" class="suave">Cambiar fórmula</button>
+      <button type="submit" form="datos" class="fuerte">Calcular</button>
+    </div>
+  </section>
+
+  <section id="paso-resultado" hidden>
+    <p id="resultado"></p>
+    <p id="veredicto"></p>
+    <div id="porque">
+      <label for="motivo">¿Qué crees que ha fallado? Dilo con tus palabras.</label>
+      <textarea id="motivo" rows="3"></textarea>
+      <button type="button" id="ver" class="fuerte">Ver la explicación</button>
+    </div>
+    <div id="explicacion" hidden></div>
+    <button type="button" id="otra" class="fuerte">Otra con datos nuevos</button>
+  </section>
+</main>
+
+<main id="prueba" hidden>
+  <h1>Estado de la prueba</h1>
+  <ul id="estado"></ul>
+  <button type="button" id="enviar-ya" class="suave">Intentar enviar ahora</button>
+  <form id="form-clave">
+    <label for="clave">Clave de envío</label>
+    <input id="clave" type="password" autocomplete="off" placeholder="github_pat_…">
+    <button type="submit" class="fuerte">Guardar clave</button>
+    <p id="aviso-clave" role="status"></p>
+  </form>
+</main>
+<script src="formula.js"></script>
+<script src="envio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
