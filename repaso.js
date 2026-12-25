@@ -2,7 +2,7 @@
 (function (g) {
   const { fsrs, createEmptyCard, Rating } = g.FSRS;
   const plan = fsrs({ request_retention: 0.9, enable_fuzz: false, enable_short_term: false });
-  const DIAS_PARA_SABERLA = 3;
+  const DIAS_PARA_SABERLA = 3, DIAS_PARA_SUBIR = 2, EXAMEN_AL_DIA = 3;
   const dia = f => { const d = new Date(f); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
 
   // Acertar con dudas, o con la fórmula recién enseñada, cuenta como no sabida. Las repeticiones y la práctica libre no cuentan.
@@ -34,7 +34,11 @@
   // Primero los repasos de más valor (peso en el examen por riesgo de olvido), mezclados; luego lo nuevo, por bloques.
   function sesion(banco, eventos, ahora, tope) {
     const est = estados(eventos), fuera = retiradas(eventos, banco.conceptos), hoy = dia(ahora);
-    const vivos = banco.conceptos.filter(c => !fuera.has(c.id));
+    // Las de nivel examen (`tras`) salen cuando el dato se ha acertado seguro dos días seguidos de estudio.
+    const abierta = c => !c.tras || est.has(c.id) || est.get(c.tras)?.aciertos.length >= DIAS_PARA_SUBIR;
+    const vivos = banco.conceptos.filter(c => !fuera.has(c.id) && abierta(c));
+    // Con menos de tres enunciados, basta con haberlos acertado todos.
+    for (const c of vivos) if (c.variantes.length < DIAS_PARA_SABERLA && est.has(c.id)) { const s = est.get(c.id); s.sabida = s.aciertos.length >= DIAS_PARA_SABERLA && new Set(s.aciertos.map(a => a.enunciado)).size >= c.variantes.length; }
     const valor = c => c.peso * (1 - plan.get_retrievability(est.get(c.id).carta, ahora, false));
     const porEnsenar = sinPresentar(vivos, eventos);
     let cupo = (banco.formulasNuevasPorDia ?? 3) - eventos.filter(e => e.tipo === 'leccion' && e.motivo === 'nueva' && e.formula && dia(e.hora) === hoy).length;
@@ -48,7 +52,11 @@
     const atasco = repasos.length + repasados > maximo;
     if (atasco) cupoNuevas = 0;
     repasos.splice(Math.max(0, maximo - repasados));
-    const nuevas = vivos.filter(c => !est.has(c.id)).filter(c => { if (cupoNuevas <= 0) { aplazadas++; return false; } if (!cabe(c)) return false; cupoNuevas--; return true; });
+    const deExamen = new Set(vivos.filter(c => c.tras).map(c => c.id));
+    const cupoExamen = (banco.examenPorDia ?? EXAMEN_AL_DIA) - [...est].filter(([id, s]) => deExamen.has(id) && dia(s.primera) === hoy).length;
+    const sinVer = vivos.filter(c => !est.has(c.id)), subidas = sinVer.filter(c => c.tras);
+    if (subidas.length > cupoExamen) aplazadas++;
+    const nuevas = [...subidas.slice(0, Math.max(0, cupoExamen)), ...sinVer.filter(c => !c.tras)].filter(c => { if (cupoNuevas <= 0) { aplazadas++; return false; } if (!cabe(c)) return false; cupoNuevas--; return true; });
     const elegidos = repasos.slice(0, tope);
     for (let i = elegidos.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [elegidos[i], elegidos[j]] = [elegidos[j], elegidos[i]]; }
     const cola = elegidos.concat(nuevas.slice(0, Math.max(0, tope - elegidos.length)));

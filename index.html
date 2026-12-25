@@ -51,10 +51,10 @@
 
     <div id="paso-formula" class="paso" hidden>
       <div id="pasos" class="cadena"></div>
-      <div id="lienzo" aria-label="Tu fórmula"></div>
+      <div id="lienzo" class="lienzo" aria-label="Tu fórmula"></div>
       <div id="lectura" aria-live="polite"></div>
       <div class="fila"><p id="aviso" role="status"></p><button type="button" id="otro-paso" class="enlace">Otro paso</button><button type="button" id="no-la-se" class="enlace">No me la sé</button></div>
-      <div id="teclado"></div>
+      <div id="teclado" class="teclado"></div>
     </div>
 
     <div id="paso-datos" class="paso" hidden>
@@ -82,6 +82,7 @@
     <div id="paso-opciones" class="paso" hidden>
       <div id="mi-formula" class="cadena"></div>
       <div id="opciones"></div>
+      <button type="button" id="abrir-borrador" class="suave">Borrador</button>
     </div>
 
     <div id="confianza" class="fila" hidden>
@@ -113,7 +114,10 @@
     <p id="ex-enunciado" tabindex="-1"></p>
     <div id="ex-figura"></div>
     <div id="ex-opciones" class="opciones"></div>
-    <button type="button" id="ex-duda" class="suave" aria-pressed="false">Tengo dudas</button>
+    <div class="fila">
+      <button type="button" id="ex-borrador" class="suave">Borrador</button>
+      <button type="button" id="ex-duda" class="suave" aria-pressed="false">Tengo dudas</button>
+    </div>
     <div class="fila abajo">
       <button type="button" id="ex-antes" class="suave">Anterior</button>
       <button type="button" id="ex-despues" class="fuerte">Siguiente</button>
@@ -173,6 +177,22 @@
   </form>
   </details>
 </main>
+<dialog id="borrador" aria-label="Borrador">
+  <div class="fila"><b>Borrador</b><button type="button" id="b-cerrar" class="enlace">Volver a la pregunta</button></div>
+  <div id="b-arriba"><p id="b-enunciado"></p><div id="b-figura"></div><div id="b-lineas"></div></div>
+  <div id="b-escribir">
+    <div id="b-lienzo" class="lienzo" aria-label="Tu cuenta"></div>
+    <div id="b-lectura" aria-live="polite"></div>
+    <p id="b-aviso" role="status"></p>
+    <div id="b-teclado" class="teclado"></div>
+  </div>
+  <form id="b-datos" hidden>
+    <p id="b-pide"></p>
+    <div id="b-campos"></div>
+    <p id="b-aviso-datos" role="status"></p>
+    <div class="fila"><button type="button" id="b-cambiar" class="suave">Cambiar</button><button type="submit" class="fuerte">Calcular</button></div>
+  </form>
+</dialog>
 <script src="formula.js"></script>
 <script src="envio.js"></script>
 <script src="fsrs.js"></script>

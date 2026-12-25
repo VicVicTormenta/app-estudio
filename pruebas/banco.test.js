@@ -52,6 +52,18 @@ for (const c of banco.conceptos) if (c.formula) { ok(c.nombre && c.simbolos && F
 ok(!Repaso.sesion(banco, [{ tipo: 'mala', pregunta: id, rev: 1, hora: '2027' }], new Date(t0), 15).cola.some(c => c.id === id), 'retirada');
 const enPlan = banco.temario.flatMap(b => b.bloques); ok(banco.temario.reduce((a, b) => a + b.total, 0) === 510, 'plan de 510');
 for (const c of banco.conceptos) { ok(enPlan.filter(b => b === c.bloque).length === 1, c.id + ' sin bloque en el plan'); for (const v of c.variantes) ok(!/^¿Y /.test(v.enunciado), c.id + ' depende de otra pregunta'); }
+// Dos niveles: la de examen se abre con dos días seguros de su tema, tres nuevas al día como mucho.
+const deEx = banco.conceptos.filter(c => c.tras), esEx = c => !!c.tras;
+for (const c of deEx) { ok(banco.conceptos.some(b => b.id === c.tras && !b.tras), c.id + ' sin tema'); ok(c.variantes.length === 2 && c.variantes.every(v => v.explica && !v.escribe && v.falsas.length === 2) && c.fuente.length, c.id + ' completa'); }
+ok(!Repaso.sesion(banco, [], new Date(t0), 15).vivos.some(esEx), 'nivel examen cerrado al empezar');
+const b0 = deEx.slice(0, 5).map(c => c.tras), dos = (n, x) => b0.slice(0, n).flatMap(p => [ev(0, { pregunta: p }), ev(3, { pregunta: p, ...x })]), en = d => new Date(t0 + d * D);
+const y1 = Repaso.sesion(banco, dos(1), en(4), 15); ok(y1.vivos.filter(esEx).length === 1 && y1.cola.filter(esEx)[0]?.tras === b0[0], 'se abre tras dos días seguros');
+ok(!Repaso.sesion(banco, dos(1, { seguro: false }), en(4), 15).vivos.some(esEx), 'con duda sigue cerrada');
+const y5 = Repaso.sesion(banco, dos(5), en(4), 15); ok(y5.vivos.filter(esEx).length === 5 && y5.cola.filter(esEx).length === 3 && y5.nuevas === 10, 'tres al día dentro de las diez: ' + y5.cola.filter(esEx).length + ' ' + y5.nuevas);
+const una = y1.cola.find(esEx)?.id, ex3 = e3 => Repaso.sesion(banco, [...dos(1), ev(4, { pregunta: una, enunciado: 'a' }), ev(8, { pregunta: una, enunciado: 'b' }), ev(20, { pregunta: una, enunciado: e3 })], en(21), 15).est.get(una).sabida;
+ok(ex3('a'), 'dos enunciados bastan');
+ok(Repaso.sesion(banco, [...dos(1), ev(4, { pregunta: una }), ev(5, { pregunta: b0[0], acierto: false })], en(6), 15).vivos.some(c => c.id === una), 'ya vista, no se vuelve a cerrar');
+const conB = [...dos(1), { tipo: 'borrador', pregunta: b0[0], hora: en(3).toISOString() }]; ok(Repaso.sesion(banco, conB, en(4), 15).nuevas === y1.nuevas, 'el borrador no toca el repaso');
 // Prueba tipo examen.
 const X = Examen, x = banco.examen;
 if (x) {
