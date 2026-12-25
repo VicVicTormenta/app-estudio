@@ -27,6 +27,7 @@
   </section>
 
   <section id="pregunta" hidden>
+    <div id="cuenta" class="fila"><b></b><span></span></div>
     <div id="avance"><span></span></div>
     <p id="enunciado"></p>
     <div id="figura"></div>
@@ -115,9 +116,14 @@
 </main>
 
 <main id="progreso" hidden>
-  <h1>Progreso</h1>
-  <ul id="metricas"></ul>
-  <h2>Este dispositivo</h2>
+  <h1>Hoy</h1>
+  <div id="hoy"></div>
+  <h1>Temario</h1>
+  <div id="temario"></div>
+  <h1>Últimos 7 días</h1>
+  <div id="semana"></div>
+  <details id="tecnico">
+  <summary></summary>
   <ul id="estado"></ul>
   <button type="button" id="enviar-ya" class="suave">Sincronizar ahora</button>
   <form id="form-clave">
@@ -126,6 +132,7 @@
     <button type="submit" class="fuerte">Guardar clave</button>
     <p id="aviso-clave" role="status"></p>
   </form>
+  </details>
 </main>
 <script src="formula.js"></script>
 <script src="envio.js"></script>

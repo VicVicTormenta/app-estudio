@@ -45,4 +45,6 @@ for (const c of banco.conceptos) if (c.ficha) ok(c.fuente.length && c.explicacio
 ok(!e([ev(0), ev(3), ev(10, { ayuda: true })]).sabida, 'con ayuda no cuenta');
 for (const c of banco.conceptos) if (c.formula) { ok(c.nombre && c.simbolos && F.partir(c.formula).filter(t => t in c.vars).every(t => c.simbolos.some(x => x[0] === t)), c.id + ' símbolos'); for (const x of c.casi || []) { const z = F.comoEcuacion(F.leer(F.partir(x.formula)), c.incognita); ok(!P.formulaBien(c, [z]) && P.casi(c, z), c.id + ' casi'); } }
 ok(!Repaso.sesion(banco, [{ tipo: 'mala', pregunta: id, rev: 1, hora: '2027' }], new Date(t0), 15).cola.some(c => c.id === id), 'retirada');
+const enPlan = banco.temario.flatMap(b => b.bloques); ok(banco.temario.reduce((a, b) => a + b.total, 0) === 510, 'plan de 510');
+for (const c of banco.conceptos) { ok(enPlan.filter(b => b === c.bloque).length === 1, c.id + ' sin bloque en el plan'); for (const v of c.variantes) ok(!/^¿Y /.test(v.enunciado), c.id + ' depende de otra pregunta'); }
 console.log(mal ? mal + ' fallos' : 'todo bien'); process.exit(mal ? 1 : 0);

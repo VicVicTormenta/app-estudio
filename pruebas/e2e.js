@@ -40,6 +40,8 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   // Contesta la pregunta en pantalla. modo: bien, mal o duda.
   const contesta = async (p, modo, sufijo) => {
     const c = await concepto(p), info = await p.evaluate(() => document.querySelector('#figura').childElementCount);
+    const cu = await p.innerText('#cuenta'); ok(/^(Pregunta|Repetición) (\d+) de (\d+)/.test(cu) && +RegExp.$2 <= +RegExp.$3, 'contador: ' + cu.replace(/\n/g, ' · '));
+    if (/Repetición 1 de/.test(cu)) await foto(p, 'r-repeticion');
     if (sufijo) await foto(p, sufijo + '-1-enunciado');
     const leccion = await p.isVisible('#paso-leccion');
     if (leccion) { lecciones.push(c.id); await foto(p, 'l-' + c.id); ok(!(await p.isVisible('#enunciado')) && !/[{}]|undefined|NaN/.test(await p.innerText('#leccion')), 'lección: ' + c.id); await p.tap('#tapar'); if (c.formula) ok((await p.locator('#lienzo button').count()) === 0, 'lienzo vacío tras la lección'); }
@@ -83,7 +85,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
           await p.fill('#hueco input', String(v / d).replace('.', ',')); ok(!(await p.isVisible('#confianza')), 'pide la unidad'); await p.locator('.trio button', { hasText: new RegExp('^' + u + '$') }).tap(); await foto(p, 'e-ohmios');
         }
       } else if (c.generador) {
-        const bin = e.match(/[01]{4} [01]{4}/), dec = e.match(/decimal (\d+)/), hex = e.match(/hexadecimal ([0-9A-F]{2})\./);
+        const bin = e.match(/[01]{4} [01]{4}/), dec = e.match(/ decimal (\d+)/), hex = e.match(/hexadecimal ([0-9A-F]{2})\./);
         await p.fill('#hueco input', bin ? parseInt(bin[0].replace(' ', ''), 2).toString(16) : dec ? (+dec[1]).toString(16) : parseInt(hex[1], 16).toString(2)); await foto(p, 'e-hex');
       } else {
         const v = c.variantes.find(v => v.enunciado === e);
@@ -145,9 +147,9 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     return c.close();
   }
   const orden = await sesion({ 0: 'mal', foto: 0 });
-  ok(lecciones.length === 2 && orden.lastIndexOf(lecciones[1]) > 7, 'primer día: 2 lecciones, y las enseñadas vuelven al final');
+  await p.waitForTimeout(100); ok(lecciones.length === 2 && orden.lastIndexOf(lecciones[1]) > 7, 'primer día: 2 lecciones, y las enseñadas vuelven al final');
   ok(/terminado/.test(await p.textContent('#saludo')) && /25 de dic|mañana|\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
-  await p.tap('#ir-progreso'); await p.waitForTimeout(120); await foto(p, '9-progreso'); await p.tap('#ir-estudiar');
+  await p.tap('#ir-progreso'); await p.waitForTimeout(120); await foto(p, '9-progreso'); ok(/Todo hecho: 8/.test(await p.innerText('#hoy')) && /8 de unos 510/.test(await p.innerText('#temario')) && !/NaN|undefined/.test(await p.innerText('#progreso')) && await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'progreso'); await p.tap('#ir-estudiar');
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
   ok(r.length === 8 && r.filter(e => e.ayuda).length === 2 && r[0].fallo === 'despeje', 'respuestas registradas');
   for (const dias of [1, 2]) {
@@ -164,7 +166,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
 
   s = await servir(); corta = true;
   [c, p] = await abrir(); await p.waitForTimeout(700);
-  await p.tap('#ir-progreso'); await p.tap('#enviar-ya'); await p.waitForTimeout(700);
+  await p.tap('#ir-progreso'); await p.tap('#tecnico summary'); await p.tap('#enviar-ya'); await p.waitForTimeout(700);
   const mios = await eventos(p), ids = Object.values(subidos).flatMap(x => x.eventos.map(e => e.id));
   ok(await pend(p) === 0 && new Set(ids).size === ids.length && ids.length === mios.length, 'todo enviado una vez, incluso con corte: ' + ids.length);
   ok(/Pregunta mala|mala/.test(JSON.stringify(mios.map(e => e.tipo))) , 'pregunta retirada registrada');
