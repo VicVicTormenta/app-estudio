@@ -11,7 +11,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
 (async () => {
   let s = await servir();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'perfil-')), subidos = {};
-  let corta = false, n = 0, noSe = false; const lecciones = [];
+  let corta = false, retraso = 0, conflicto = 0, n = 0, noSe = false; const lecciones = [];
   const abrir = async (d = dir) => {
     const c = await chromium.launchPersistentContext(d, { viewport: { width: 360, height: 720 }, deviceScaleFactor: 2, hasTouch: true, timezoneId: 'Europe/Madrid' });
     await c.route('https://api.github.com/**', async r => {
@@ -19,6 +19,8 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       const da = (status, x = {}) => r.fulfill({ status, headers: h, body: JSON.stringify(x) });
       if (q.method() === 'OPTIONS') return da(204);
       if ((await q.allHeaders()).authorization !== 'Bearer buena') return da(401);
+      if (retraso && u.startsWith('/git/blobs/s')) await new Promise(k => setTimeout(k, retraso));
+      if (q.method() === 'PUT' && conflicto) { conflicto--; return da(409); }
       if (q.method() === 'PUT') { if (subidos[u]) return da(422); subidos[u] = JSON.parse(Buffer.from(JSON.parse(q.postData()).content, 'base64').toString()); if (corta) { corta = false; return r.abort(); } return da(201); }
       if (u.startsWith('/git/trees')) return da(200, { tree: [{ path: 'banco/preguntas.json', sha: 'b1' }, ...Object.keys(subidos).map(k => ({ path: k.replace('/contents/', ''), sha: 's' + k }))] });
       if (u === '/git/blobs/b1') return da(200, banco);
@@ -136,6 +138,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   let [c, p] = await abrir();
   await p.waitForFunction(() => navigator.serviceWorker.controller);
   ok(/Faltan/.test(await p.textContent('#saludo')), 'sin clave avisa');
+  ok(/no está conectado/.test(await p.innerText('#conexion')), 'inicio: sin conectar'); await foto(p, 's-sin-clave'); await p.locator('#conexion button').tap(); ok(await p.isVisible('#clave'), 'lleva a poner la clave');
   await p.tap('#ir-progreso'); await p.fill('#clave', 'mala'); await p.tap('text=Guardar clave'); await p.waitForTimeout(200);
   ok(/no vale/.test(await p.textContent('#aviso-clave')), 'clave mala avisada');
   await p.fill('#clave', 'buena'); await p.tap('text=Guardar clave'); await p.waitForTimeout(600);
@@ -240,7 +243,22 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await c.close();
   // Segundo dispositivo: ve lo hecho en el primero.
   [c, p] = await abrir(fs.mkdtempSync(path.join(os.tmpdir(), 'perfil-')));
-  await p.tap('#ir-progreso'); await p.fill('#clave', 'buena'); await p.tap('text=Guardar clave'); await p.waitForTimeout(900); await p.tap('#ir-estudiar');
+  await p.tap('#ir-progreso'); await p.fill('#clave', 'buena'); retraso = 400; await p.tap('text=Guardar clave');
+  await p.waitForFunction(() => /Trayendo lo que/.test(document.querySelector('#conexion').innerText));
+  ok(await p.textContent('#saludo') === 'Trayendo tu avance' && !(await p.isVisible('#empezar')) && !(await p.isVisible('#mas')), 'mientras junta el avance no deja empezar: ' + await p.innerText('#conexion')); await foto(p, 's-trayendo');
+  await p.waitForFunction(() => /Avance compartido/.test(document.querySelector('#conexion').innerText)); retraso = 0;
   ok((await eventos(p)).filter(e => e.dispositivo).length === mios.length, 'el otro dispositivo sabe lo ya estudiado');
+  // Los dos abiertos a la vez: lo mismo en pantalla, y lo que se hace en uno llega al otro.
+  const [c1, p1] = await abrir(); await p1.waitForFunction(() => /Avance compartido/.test(document.querySelector('#conexion').innerText));
+  const resumen = async x => { await x.tap('#ir-progreso'); await x.waitForTimeout(100); const t = (await x.innerText('#hoy')) + (await x.innerText('#temario')) + (await x.innerText('#semana')); await x.tap('#ir-estudiar'); return t + await x.textContent('#saludo') + await x.textContent('#plan'); };
+  ok(await resumen(p) === await resumen(p1), 'mismo avance en los dos'); await foto(p, 's-segundo');
+  const n0 = (await eventos(p)).length; conflicto = 1;
+  for (const [de, a, quien] of [[p, p1, 'del segundo al primero'], [p1, p, 'del primero al segundo']]) {
+    await de.evaluate(id => Envio.guardar('respuesta', { pregunta: id, modo: 'opciones', acierto: true, seguro: true, enunciado: 'z', libre: false }), banco.conceptos[quien[4] === 's' ? 60 : 61].id);
+    await de.locator('#conexion button').tap(); await de.waitForTimeout(1500); await a.locator('#conexion button').tap(); await a.waitForTimeout(400);
+    ok(await resumen(p) === await resumen(p1), quien);
+  }
+  ok((await eventos(p)).length >= n0 + 2 && await pend(p) === 0 && await pend(p1) === 0, 'nada perdido ni pendiente, con un choque al guardar');
+  await c1.close();
   await c.close(); s.closeAllConnections(); s.close();
 })().catch(e => { console.log(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 300));

@@ -29,6 +29,14 @@
 
   // ---- Inicio y sesión ----
   async function pintarInicio() {
+    pintarConexion();
+    // Dispositivo recién conectado: primero se junta el avance, para no empezar de cero.
+    if (sinc.enMarcha && navigator.onLine && await E.ajuste('clave') && !await E.ajuste('ultimaSinc')) {
+      muestra('inicio');
+      $('saludo').textContent = 'Trayendo tu avance'; $('plan').textContent = 'Son unos segundos. No cierres la app.';
+      for (const x of ['empezar', 'practicar', 'prueba', 'mas', 'mas-nota']) $(x).hidden = true;
+      return;
+    }
     if (!banco) {
       muestra('inicio');
       const clave = await E.ajuste('clave');
@@ -672,17 +680,47 @@
   async function segundoPlano() {
     try { await (await navigator.serviceWorker?.getRegistration())?.sync?.register('enviar'); } catch { /* queda el envío con la app abierta */ }
   }
+  // Trae lo de los demás dispositivos y manda lo de este. Si una de las dos cosas falla, la otra se hace igual.
+  const sinc = { enMarcha: false, otra: null, hechos: 0, total: 0 };
   async function sincronizar(origen) {
-    if (!navigator.onLine) segundoPlano();
-    else {
-      try {
-        await E.enviar(origen);
-        if (await E.traer()) { banco = await E.ajuste('banco'); if (!$('inicio').hidden) pintarInicio(); }
-        ultimoError = '';
-      } catch (e) { ultimoError = e instanceof TypeError ? 'No se ha podido conectar. Se reintentará solo.' : e.message; }
+    if (!navigator.onLine) { segundoPlano(); pintarConexion(); return estado(); }
+    if (sinc.enMarcha) { sinc.otra = origen; return; }
+    sinc.enMarcha = true; sinc.total = 0; pintarConexion();
+    let error = '';
+    const prueba = async f => { try { return await f(); } catch (e) { error = e instanceof TypeError ? 'No se ha podido conectar. Se reintentará solo.' : e.message; return true; } };
+    const conClave = !!await E.ajuste('clave'), nuevo = !await E.ajuste('ultimaSinc');
+    if (conClave) {
+      if (nuevo && !$('inicio').hidden) await pintarInicio();
+      const cambios = await prueba(() => E.traer((n, total) => { sinc.hechos = n; sinc.total = total; pintarConexion(); }));
+      sinc.total = 0;
+      if (cambios) banco = await E.ajuste('banco') || banco;
+      if (!error) await E.ponerAjuste('ultimaSinc', Date.now());
+      sinc.enMarcha = false;
+      if ((cambios || nuevo) && !$('inicio').hidden) await pintarInicio();
+      sinc.enMarcha = true;
+      await prueba(() => E.enviar(origen));
     }
-    estado();
+    ultimoError = error; sinc.enMarcha = false;
+    pintarConexion(); estado();
+    if (sinc.otra) { const o = sinc.otra; sinc.otra = null; return sincronizar(o); }
   }
+  const cuando = t => { const d = new Date(t), h = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); return (Repaso.dia(d) === Repaso.dia(new Date()) ? 'hoy' : 'el ' + d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })) + ' a las ' + h; };
+  // En la pantalla de inicio siempre se ve si este dispositivo comparte el avance con los demás.
+  async function pintarConexion() {
+    const clave = await E.ajuste('clave'), ult = await E.ajuste('ultimaSinc'), vez = ult ? ` Última vez al día: ${cuando(ult)}.` : '';
+    const [texto, boton, clase] = !clave ? ['Este dispositivo no está conectado: no ve lo que haces en los demás.', 'Poner la clave', 'mal']
+      : !navigator.onLine ? ['Sin conexión. Lo que hagas se guarda aquí y se junta con lo demás al volver.' + vez, '', '']
+      : sinc.total ? [`Trayendo lo que has hecho en otros dispositivos: ${sinc.hechos} de ${sinc.total}.`, '', '']
+      : ultimoError ? [ultimoError + vez, /clave/i.test(ultimoError) ? 'Cambiar la clave' : 'Reintentar', 'mal']
+      : ult ? [`Avance compartido con tus otros dispositivos. Comprobado ${cuando(ult)}.`, 'Actualizar', ''] : ['Conectando…', '', ''];
+    const [t, b] = $('conexion').children;
+    $('conexion').className = clase; if (t.textContent !== texto) t.textContent = texto;
+    b.textContent = boton; b.hidden = !boton;
+  }
+  $('conexion').lastElementChild.addEventListener('click', e => {
+    if (!/clave/.test(e.target.textContent)) return sincronizar('botón');
+    ver('progreso'); $('tecnico').open = true; $('form-clave').hidden = false; $('clave').focus();
+  });
   async function estado() {
     const ev = await E.eventos(), pend = ev.filter(e => !e.enviado).length;
     $('punto').textContent = /clave/.test(ultimoError) ? '!' : '';
@@ -763,7 +801,7 @@
       await E.comprobarClave(c);
       await E.ponerAjuste('clave', c);
       $('clave').value = ''; $('aviso-clave').textContent = ''; ultimoError = '';
-      sincronizar('app abierta');
+      sincronizar('app abierta'); ver('estudiar');
     } catch (x) { $('aviso-clave').textContent = x instanceof TypeError ? 'Hace falta conexión para comprobar la clave' : x.message; }
   });
   $('enviar-ya').addEventListener('click', () => sincronizar('botón'));
@@ -777,6 +815,9 @@
   $('ir-progreso').addEventListener('click', () => ver('progreso'));
 
   addEventListener('online', () => sincronizar('app abierta'));
+  addEventListener('offline', pintarConexion);
+  // Con la app abierta en dos sitios a la vez, lo de uno aparece solo en el otro.
+  setInterval(() => { if (!document.hidden && navigator.onLine && $('pregunta').hidden && $('examen').hidden && !sinc.enMarcha) sincronizar('app abierta'); }, 30000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { dejarPregunta(); return segundoPlano(); }
     desde = Date.now();

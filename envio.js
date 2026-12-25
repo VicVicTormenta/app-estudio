@@ -75,10 +75,13 @@
       }
       const ruta = API + '/contents/resultados/' + quien + '/' + lote + '.json';
       const cuerpo = { dispositivo: quien, enviadoPor: origen, eventos: grupo.map(({ enviado, lote, ...e }) => e) };
-      const r = await fetch(ruta, {
+      const poner = () => fetch(ruta, {
         method: 'PUT', headers: cabeceras(clave),
         body: JSON.stringify({ message: 'Resultados de ' + quien, content: base64(JSON.stringify(cuerpo, null, 1)) })
       });
+      let r = await poner();
+      // 409: el otro dispositivo estaba guardando justo a la vez.
+      for (let i = 1; r.status === 409 && i <= 4; i++) { await new Promise(k => setTimeout(k, i * 700)); r = await poner(); }
       // 422: el fichero ya existe porque un intento anterior sí llegó.
       const yaEstaba = r.status === 422 && (await fetch(ruta, { headers: cabeceras(clave), cache: 'no-store' })).ok;
       if (!r.ok && !yaEstaba) throw new Error(explicar(r.status));
@@ -90,7 +93,8 @@
     return { estado: 'ok', enviados };
   }
   // Trae el banco de preguntas y lo respondido en los otros dispositivos.
-  async function traerYa() {
+  const A_LA_VEZ = 8;
+  async function traerYa(avisar) {
     const clave = await ajuste('clave');
     if (!clave) return false;
     const pedir = async (ruta, tipo) => {
@@ -109,17 +113,19 @@
     }
     const yo = 'resultados/' + await dispositivo() + '/';
     const vistos = new Set(await ajuste('vistos') || []);
-    for (const f of tree) {
-      if (!/^resultados\/.+\.json$/.test(f.path) || f.path.startsWith(yo) || vistos.has(f.path)) continue;
-      const d = await pedir('/git/blobs/' + f.sha, crudo);
-      await op('eventos', 'readwrite', s => { d.eventos.forEach(e => s.put({ ...e, dispositivo: d.dispositivo, enviado: 1 })); });
-      vistos.add(f.path);
+    const faltan = tree.filter(f => /^resultados\/.+\.json$/.test(f.path) && !f.path.startsWith(yo) && !vistos.has(f.path));
+    // Cada grupo se apunta al guardarse: si se corta, la próxima vez sigue donde iba.
+    for (let i = 0; i < faltan.length; i += A_LA_VEZ) {
+      avisar?.(i, faltan.length);
+      const grupo = faltan.slice(i, i + A_LA_VEZ), ds = await Promise.all(grupo.map(f => pedir('/git/blobs/' + f.sha, crudo)));
+      await op('eventos', 'readwrite', s => { for (const d of ds) d.eventos.forEach(e => s.put({ ...e, dispositivo: d.dispositivo, enviado: 1 })); });
+      grupo.forEach(f => vistos.add(f.path));
       await ponerAjuste('vistos', [...vistos]);
       cambios = true;
     }
     return cambios;
   }
-  const traer = () => navigator.locks.request('envio', traerYa);
+  const traer = avisar => navigator.locks.request('envio', () => traerYa(avisar));
 
   // Un solo envío a la vez entre página y service worker.
   const enviar = origen => navigator.locks.request('envio', () => enviarYa(origen));
