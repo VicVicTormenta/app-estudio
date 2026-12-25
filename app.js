@@ -38,12 +38,12 @@
       return;
     }
     const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
-    const n = s.cola.length, rep = Math.min(s.repasos, TOPE), form = s.cola.filter(c => c.formula && s.porEnsenar.has(c.id)).length;
+    const n = s.cola.length, hoy = s.repasos + s.nuevas, form = s.cola.filter(c => c.formula && s.porEnsenar.has(c.id)).length;
     $('empezar').hidden = !n; $('practicar').hidden = s.porEnsenar.size === s.vivos.length;
     $('practicar').className = n ? 'suave' : 'fuerte';
-    $('saludo').textContent = n ? (n === 1 ? 'Hoy toca 1 pregunta' : `Hoy tocan ${n} preguntas`) : 'Hoy ya has terminado';
+    $('saludo').textContent = n ? (hoy === 1 ? 'Hoy toca 1 pregunta' : `Hoy tocan ${hoy} preguntas`) : 'Hoy ya has terminado';
     $('plan').textContent = n
-      ? [rep && `${rep} de repaso`, n - rep && `${n - rep} ${n - rep === 1 ? 'nueva' : 'nuevas'}`].filter(Boolean).join(' y ') + '.' + (form ? ` Hoy te enseño ${form === 1 ? 'una fórmula' : form + ' fórmulas'}.` : '') + (s.repasos > TOPE ? ` Son las ${TOPE} que más valen de ${s.repasos} pendientes.` : '') + (deHoy(ev) ? ` Ya llevas ${deHoy(ev)} hechas hoy.` : '')
+      ? [s.repasos && `${s.repasos} de repaso`, s.nuevas && `${s.nuevas} ${s.nuevas === 1 ? 'nueva' : 'nuevas'}`].filter(Boolean).join(' y ') + (hoy > n ? `, en sesiones de ${TOPE}.` : '.') + (form ? ` Ahora te enseño ${form === 1 ? 'una fórmula' : form + ' fórmulas'}.` : '') + (s.atasco ? ' Hoy no entra nada nuevo, para ponerte al día con los repasos.' : '') + (deHoy(ev) ? ` Ya llevas ${deHoy(ev)} hechas hoy.` : '')
       : s.proxima ? 'El próximo repaso es el ' + s.proxima.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }) + '.' : '';
   }
   async function empezar(sinContar) {

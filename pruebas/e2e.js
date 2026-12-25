@@ -119,13 +119,13 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await p.tap('#ir-progreso'); await p.fill('#clave', 'mala'); await p.tap('text=Guardar clave'); await p.waitForTimeout(200);
   ok(/no vale/.test(await p.textContent('#aviso-clave')), 'clave mala avisada');
   await p.fill('#clave', 'buena'); await p.tap('text=Guardar clave'); await p.waitForTimeout(600);
-  await p.tap('#ir-estudiar'); ok(TODO || /tocan 8/.test(await p.textContent('#saludo')), 'banco descargado, tocan 8'); await foto(p, '0-inicio');
+  await p.tap('#ir-estudiar'); ok(TODO || /tocan 10/.test(await p.textContent('#saludo')), 'banco descargado, tocan 10'); await foto(p, '0-inicio');
   await c.close(); s.closeAllConnections(); s.close();
 
   // Sin conexión y con el servidor apagado: sesión entera.
   const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = c.pages()[0]; p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto(`http://localhost:${PUERTO}/`); await p.waitForSelector('#empezar:visible'); return [c, p]; };
   [c, p] = await seguirSin();
-  ok(TODO || /tocan 8/.test(await p.textContent('#saludo')), 'abre sin conexión con las preguntas');
+  ok(TODO || /tocan 10/.test(await p.textContent('#saludo')), 'abre sin conexión con las preguntas');
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible');
   const sesion = async modos => {
     const orden = [];
@@ -147,11 +147,11 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     return c.close();
   }
   const orden = await sesion({ 0: 'mal', foto: 0 });
-  await p.waitForTimeout(100); ok(lecciones.length === 2 && orden.lastIndexOf(lecciones[1]) > 7, 'primer día: 2 lecciones, y las enseñadas vuelven al final');
+  await p.waitForTimeout(100); ok(lecciones.length === 3 && orden.lastIndexOf(lecciones[2]) > 9, 'primer día: 3 lecciones, y las enseñadas vuelven al final');
   ok(/terminado/.test(await p.textContent('#saludo')) && /25 de dic|mañana|\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
-  await p.tap('#ir-progreso'); await p.waitForTimeout(120); await foto(p, '9-progreso'); ok(/Todo hecho: 8/.test(await p.innerText('#hoy')) && /8 de unos 510/.test(await p.innerText('#temario')) && !/NaN|undefined/.test(await p.innerText('#progreso')) && await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'progreso'); await p.tap('#ir-estudiar');
+  await p.tap('#ir-progreso'); await p.waitForTimeout(120); await foto(p, '9-progreso'); ok(/Todo hecho: 10/.test(await p.innerText('#hoy')) && /10 de unos 510/.test(await p.innerText('#temario')) && !/NaN|undefined/.test(await p.innerText('#progreso')) && await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'progreso'); await p.tap('#ir-estudiar');
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
-  ok(r.length === 8 && r.filter(e => e.ayuda).length === 2 && r[0].fallo === 'despeje', 'respuestas registradas');
+  ok(r.length === 10 && r.filter(e => e.ayuda).length === 3 && r[0].fallo === 'despeje', 'respuestas registradas');
   for (const dias of [1, 2]) {
     await p.clock.setFixedTime(new Date(Date.now() + dias * 864e5)); await p.reload(); await p.waitForSelector('#empezar:visible');
     console.log('   día', dias + 1, await p.textContent('#plan'));

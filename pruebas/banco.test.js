@@ -34,8 +34,13 @@ console.log('intervalos', dias([ev(0)]), dias([ev(0), ev(3)]), dias([ev(0), ev(3
 ok(dias([ev(0, { seguro: false })]) === dias([ev(0, { acierto: false })]), 'duda igual que fallo');
 const s = Repaso.sesion(banco, [ev(0, { formulaBien: true })], new Date(t0), 15); ok(!s.cola.some(c => c.id === id), 'la hecha hoy no repite');
 const nf = x => x.cola.filter(c => c.formula).length;
-ok(s.cola.length === 7 && nf(s) === 1, 'hecha una, quedan 7 nuevas y 1 fórmula: ' + s.cola.length + ' ' + nf(s));
-const z0 = Repaso.sesion(banco, [], new Date(t0), 15); ok(z0.cola.length === 8 && nf(z0) === 2, 'primer día: 8 con 2 fórmulas');
+ok(s.cola.length === 9 && nf(s) === 2, 'hecha una, quedan 9 nuevas y 2 fórmulas: ' + s.cola.length + ' ' + nf(s));
+const z0 = Repaso.sesion(banco, [], new Date(t0), 15); ok(z0.cola.length === 10 && nf(z0) === 3, 'primer día: 10 con 3 fórmulas');
+// Máximo de repasos al día: por encima no entra nada nuevo.
+const muchos = { ...banco, repasosPorDia: 20 }, viejas = banco.conceptos.slice(0, 25).map(c => ev(0, { pregunta: c.id, seguro: false })), dia2 = new Date(t0 + 2 * D);
+const z1 = Repaso.sesion(muchos, viejas, dia2, 15); ok(z1.repasos === 20 && z1.nuevas === 0 && z1.atasco && z1.cola.length === 15, 'máximo de repasos');
+const z2 = Repaso.sesion(muchos, [...viejas, ...z1.cola.map(c => ev(2, { pregunta: c.id }))], dia2, 15); ok(z2.repasos === 5 && z2.nuevas === 0, 'segunda sesión: lo que queda');
+ok(Repaso.sesion({ ...banco, repasosPorDia: 60 }, viejas, dia2, 15).nuevas === 10, 'por debajo del máximo sí entran nuevas');
 const TECLAS = 'P Q S U I R X Z L C f n p s ρ η cosφ senφ UL UF R1 R2 Rt d'.split(' ');
 for (const c of banco.conceptos) if (c.formula) ok([c.formula, ...(c.pasos || []).map(x => x[1])].flatMap(f => F.partir(f)).every(t => TECLAS.includes(t) || /^[\d,=×÷+−√²()]$/.test(t)), c.id + ' teclas');
 const pasos = (id, ...l) => P.formulaBien(banco.conceptos.find(c => c.id === id), l.map(x => F.comoEcuacion(F.leer(F.partir(x)))));

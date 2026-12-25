@@ -17,7 +17,7 @@
       if (!bien) s.aciertos = [];
       else if (!s.aciertos.some(a => a.dia === dia(e.hora))) s.aciertos.push({ dia: dia(e.hora), enunciado: e.enunciado, variante: e.variante });
       s.sabida = s.aciertos.length >= DIAS_PARA_SABERLA && new Set(s.aciertos.map(a => a.enunciado)).size >= DIAS_PARA_SABERLA;
-      s.n++; s.variante = e.variante; s.bien = bien;
+      s.ultima = e.hora; s.n++; s.variante = e.variante; s.bien = bien;
       m.set(e.pregunta, s);
     }
     return m;
@@ -43,13 +43,18 @@
     let aplazadas = 0;
     const cabe = c => { if (!porEnsenar.has(c.id) || !conFormula.has(c.id)) return true; if (cupo > 0) { cupo--; return true; } aplazadas++; return false; };
     const repasos = vivos.filter(c => est.has(c.id) && dia(est.get(c.id).carta.due) <= hoy).sort((a, b) => valor(b) - valor(a)).filter(cabe);
+    // Con más repasos pendientes que el máximo del día, no entra nada nuevo.
+    const maximo = banco.repasosPorDia ?? Infinity, repasados = [...est.values()].filter(s => dia(s.ultima) === hoy && dia(s.primera) !== hoy).length;
+    const atasco = repasos.length + repasados > maximo;
+    if (atasco) cupoNuevas = 0;
+    repasos.splice(Math.max(0, maximo - repasados));
     const nuevas = vivos.filter(c => !est.has(c.id)).filter(c => { if (cupoNuevas <= 0) { aplazadas++; return false; } if (!cabe(c)) return false; cupoNuevas--; return true; });
     const elegidos = repasos.slice(0, tope);
     for (let i = elegidos.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [elegidos[i], elegidos[j]] = [elegidos[j], elegidos[i]]; }
     const cola = elegidos.concat(nuevas.slice(0, Math.max(0, tope - elegidos.length)));
     const manana = new Date(ahora); manana.setDate(manana.getDate() + 1);
     const futuras = vivos.filter(c => est.has(c.id)).map(c => est.get(c.id).carta.due).filter(d => dia(d) > hoy).sort((a, b) => a - b);
-    return { cola, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, proxima: aplazadas ? manana : futuras[0] };
+    return { cola, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, atasco, proxima: aplazadas || atasco ? manana : futuras[0] };
   }
   g.Repaso = { estados, sesion, sinPresentar, retiradas, dia };
 })(globalThis);
