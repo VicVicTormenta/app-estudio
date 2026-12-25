@@ -1,10 +1,10 @@
 // Uso: node pruebas/e2e.js ruta/a/preguntas.json [carpeta de capturas]
-// Con TODO=1 y TODO=2 recorre en un día la mitad impar y la mitad par de los conceptos, para revisar pantallas y respuestas escritas.
+// Con TODO=1, 2, 3 y 4 recorre en un día una cuarta parte de los conceptos cada vez, para revisar pantallas y respuestas escritas.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const A = path.join(__dirname, '..'), CAP = process.argv[3], banco = JSON.parse(fs.readFileSync(process.argv[2]));
 const TOD = banco.conceptos;
 const TODO = +process.env.TODO || 0, PUERTO = 8123 + TODO;
-if (TODO) { banco.conceptos = banco.conceptos.filter((c, i) => i % 2 === TODO - 1); if (TODO === 1) banco.conceptos.push(...['codigo-colores', 'resistencia-de-un-receptor'].map(id => TOD.find(c => c.id === id)).filter(c => !banco.conceptos.includes(c))); banco.nuevasPorDia = banco.formulasNuevasPorDia = 99; }
+if (TODO) { banco.conceptos = banco.conceptos.filter((c, i) => i % 4 === TODO - 1); if (TODO === 1) banco.conceptos.push(...['codigo-colores', 'resistencia-de-un-receptor'].map(id => TOD.find(c => c.id === id)).filter(c => !banco.conceptos.includes(c))); banco.nuevasPorDia = banco.formulasNuevasPorDia = 99; }
 const M = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
 const servir = () => new Promise(k => { const s = http.createServer((q, r) => { let f = q.url.split('?')[0]; if (f === '/') f = '/index.html'; try { const b = fs.readFileSync(A + f); r.setHeader('content-type', M[f.split('.').pop()]); r.end(b); } catch { r.statusCode = 404; r.end(); } }); s.listen(PUERTO, () => k(s)); });
 const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCode = 1; };
@@ -143,7 +143,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     ok(vistos.size === banco.conceptos.length, 'todos los conceptos: ' + vistos.size);
     const ev = (await eventos(p)).filter(e => e.tipo === 'respuesta');
     ok(ev.every(e => e.acierto), 'todo acertado; fallos: ' + ev.filter(e => !e.acierto).map(e => e.pregunta + ' ' + e.elegida));
-    ok(TODO === 2 || ev.some(e => / ; /.test(e.formula)), 'pasos registrados');
+    ok(TODO !== 1 || ev.some(e => / ; /.test(e.formula)), 'pasos registrados');
     return c.close();
   }
   const orden = await sesion({ 0: 'mal', foto: 0 });

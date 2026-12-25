@@ -41,7 +41,7 @@ const muchos = { ...banco, repasosPorDia: 20 }, viejas = banco.conceptos.slice(0
 const z1 = Repaso.sesion(muchos, viejas, dia2, 15); ok(z1.repasos === 20 && z1.nuevas === 0 && z1.atasco && z1.cola.length === 15, 'máximo de repasos');
 const z2 = Repaso.sesion(muchos, [...viejas, ...z1.cola.map(c => ev(2, { pregunta: c.id }))], dia2, 15); ok(z2.repasos === 5 && z2.nuevas === 0, 'segunda sesión: lo que queda');
 ok(Repaso.sesion({ ...banco, repasosPorDia: 60 }, viejas, dia2, 15).nuevas === 10, 'por debajo del máximo sí entran nuevas');
-const TECLAS = 'P Q S U I R X Z L C f n p s ρ η cosφ senφ UL UF R1 R2 Rt d'.split(' ');
+const TECLAS = 'P Q S U I R X Z E L C f n p s ρ η π cosφ senφ UL UF Um R1 R2 Rt t'.split(' ');
 for (const c of banco.conceptos) if (c.formula) ok([c.formula, ...(c.pasos || []).map(x => x[1])].flatMap(f => F.partir(f)).every(t => TECLAS.includes(t) || /^[\d,=×÷+−√²()]$/.test(t)), c.id + ' teclas');
 const pasos = (id, ...l) => P.formulaBien(banco.conceptos.find(c => c.id === id), l.map(x => F.comoEcuacion(F.leer(F.partir(x)))));
 ok(pasos('resistencia-de-un-receptor', 'P = U × I', 'I = U ÷ R') && pasos('joule-intensidad', 'P = U × I', 'U = R × I') && !pasos('joule-intensidad', 'P = U × I', 'I = U × R'), 'caminos por pasos');

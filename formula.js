@@ -51,6 +51,7 @@
         if (!/^\d+(,\d+)?$/.test(x.num)) fallo('Hay un número mal escrito');
         return { t: 'num', n: parseFloat(x.num.replace(',', '.')), s: x.num };
       }
+      if (x.v === 'π') { i++; return { t: 'num', n: Math.PI, s: 'π' }; }
       if (x.v) { i++; return { t: 'var', v: x.v }; }
       if (es('(')) {
         i++;

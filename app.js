@@ -158,9 +158,9 @@
 
   // ---- Lienzo y teclado ----
   // El teclado es siempre el mismo, para que las letras no den pistas.
-  const CIFRAS = [...'1234567890'], LETRAS = 'P Q S U I R X Z L C f n p s ρ η cosφ senφ UL UF R1 R2 Rt d'.split(' ');
+  const CIFRAS = [...'1234567890'], LETRAS = 'P Q S U I R X Z E L C f n p s ρ η π cosφ senφ UL UF Um R1 R2 Rt t'.split(' ');
   const FIJAS = ['×', '÷', '+', '−', '=', '(', ')', '⌫', '√', 'x²', ',', '◀', '▶', 'Listo'];
-  const UNIDAD = { P: 'W', Q: 'var', S: 'VA', U: 'V', I: 'A', R: 'Ω', X: 'Ω', Z: 'Ω', L: 'H', C: 'F', f: 'Hz', UL: 'V', UF: 'V', R1: 'Ω', R2: 'Ω', Rt: 'Ω' };
+  const UNIDAD = { P: 'W', Q: 'var', S: 'VA', U: 'V', I: 'A', R: 'Ω', X: 'Ω', Z: 'Ω', L: 'H', C: 'F', f: 'Hz', E: 'kWh', t: 's', Um: 'V', UL: 'V', UF: 'V', R1: 'Ω', R2: 'Ω', Rt: 'Ω' };
   const NOMBRE = { '⌫': 'Borrar', '◀': 'Mover a la izquierda', '▶': 'Mover a la derecha', '√': 'Raíz cuadrada', 'x²': 'Al cuadrado' };
   function teclas() {
     if ($('teclado').childElementCount) return;

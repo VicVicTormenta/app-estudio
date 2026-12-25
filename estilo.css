@@ -20,13 +20,13 @@ main>section{display:flex;flex-direction:column;gap:12px;flex:1}
 #lectura{min-height:74px;display:grid;place-items:center;overflow-x:auto}
 math{font-size:27px}
 p[role=status]{margin:0;color:var(--mal);min-height:1.45em}
-#teclado{margin-top:auto;display:grid;grid-template-columns:repeat(40,minmax(0,1fr));gap:5px 0}
+#teclado{margin-top:auto;display:grid;grid-template-columns:repeat(360,minmax(0,1fr));gap:5px 0}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--azul2);outline-offset:2px}
-#teclado button{grid-column:span 5;margin:0 1.5px;min-height:42px;border:0;border-radius:9px;background:var(--tecla);color:var(--ink);font:500 20px system-ui,Roboto,sans-serif;padding:0}
+#teclado button{grid-column:span 45;margin:0 1.5px;min-height:42px;border:0;border-radius:9px;background:var(--tecla);color:var(--ink);font:500 20px system-ui,Roboto,sans-serif;padding:0}
 #teclado button:active{background:var(--linea)}
 #teclado .v{background:light-dark(#cfe2f8,#1d416b);font-weight:650}
 #teclado .listo,.fuerte{background:var(--azul)!important;color:#fff!important}
-#teclado .n{grid-column:span 4}#teclado .listo{grid-column:span 15}#teclado .listo{font-size:16px}#teclado .largo{font-size:13.5px}
+#teclado .n{grid-column:span 36}#teclado .v{grid-column:span 40}#teclado .listo{grid-column:span 135}#teclado .listo{font-size:16px}#teclado .largo{font-size:12.5px;letter-spacing:-.3px}
 .fuerte,.suave{min-height:50px;border:0;border-radius:10px;font:600 17px system-ui,Roboto,sans-serif;padding:0 18px;width:100%}
 .suave{background:var(--tecla);color:var(--ink)}
 .fila{display:flex;gap:10px}
