@@ -64,6 +64,16 @@ const una = y1.cola.find(esEx)?.id, ex3 = e3 => Repaso.sesion(banco, [...dos(1),
 ok(ex3('a'), 'dos enunciados bastan');
 ok(Repaso.sesion(banco, [...dos(1), ev(4, { pregunta: una }), ev(5, { pregunta: b0[0], acierto: false })], en(6), 15).vivos.some(c => c.id === una), 'ya vista, no se vuelve a cerrar');
 const conB = [...dos(1), { tipo: 'borrador', pregunta: b0[0], hora: en(3).toISOString() }]; ok(Repaso.sesion(banco, conB, en(4), 15).nuevas === y1.nuevas, 'el borrador no toca el repaso');
+// «Estudiar más»: solo con el día terminado; primero lo que dejó fuera el tope, luego tandas de 5.
+ok(!z0.mas && !z1.mas, 'sin terminar el día no se ofrece');
+const hechasEn = (l, d) => l.map(c => ev(d, { pregunta: c.id, formulaBien: true })), d1 = hechasEn(z0.cola, 0), m1 = Repaso.sesion(banco, d1, new Date(t0), 15);
+ok(!m1.cola.length && m1.mas.tipo === 'nuevas' && m1.mas.cola.length === 5 && nf(m1.mas) <= 2 && m1.mas.repasos >= 5, 'tanda de 5 nuevas: ' + nf(m1.mas) + ' fórmulas, ' + m1.mas.repasos + ' repasos');
+const c2 = [...viejas, ...z1.cola.map(c => ev(2, { pregunta: c.id }))], c3 = [...c2, ...z2.cola.map(c => ev(2, { pregunta: c.id }))], m2 = Repaso.sesion(muchos, c3, dia2, 15);
+ok(!m2.cola.length && m2.mas.tipo === 'repasos' && m2.mas.total === 5 && m2.mas.cola.length === 5, 'primero los repasos que quedaron fuera');
+const m3 = Repaso.sesion(muchos, [...c3, ...m2.mas.cola.map(c => ev(2, { pregunta: c.id }))], dia2, 15); ok(!m3.cola.length && m3.mas.tipo === 'nuevas' && m3.mas.cola.length === 5, 'luego, nuevas aunque se haya pasado el tope');
+let acum = d1, vueltas = 0; for (let m; (m = Repaso.sesion(banco, acum, new Date(t0), 15).mas) && vueltas < 60; vueltas++) acum = [...acum, ...hechasEn(m.cola, 0)];
+ok(new Set(acum.map(e => e.pregunta)).size === banco.conceptos.filter(c => !c.tras).length, 'se puede llegar hasta el último tema: ' + vueltas + ' tandas');
+ok(Repaso.sesion(banco, [...d1, ...hechasEn(m1.mas.cola, 0)], new Date(t0 + D), 15).nuevas === 10, 'mañana, el tope normal');
 // Prueba tipo examen.
 const X = Examen, x = banco.examen;
 if (x) {

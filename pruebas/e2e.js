@@ -217,6 +217,15 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     console.log('   lecciones', lecciones.join(' '));
   }
   ok(new Set(lecciones).size === lecciones.length && lecciones.some(l => banco.conceptos.find(c => c.id === l).ficha), 'cada lección una vez, con datos');
+  // «Estudiar más», con el día terminado.
+  while (await p.isVisible('#empezar')) { ok(!(await p.isVisible('#mas')), 'sin terminar no se ofrece'); await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); await sesion({}); }
+  for (const vez of [1, 2]) {
+    const antes = (await eventos(p)).filter(e => e.extra && e.tipo === 'respuesta' && !e.repeticion).length;
+    ok(/Estudiar más: 5 temas nuevos/.test(await p.textContent('#mas')) && /añaden unos \d+ repasos.*Mañana ya tienes \d+ repaso/.test(await p.textContent('#mas-nota')), await p.textContent('#mas-nota')); await foto(p, 'm-mas-' + vez);
+    await p.tap('#mas'); await p.waitForSelector('#pregunta:visible'); await sesion({});
+    ok((await eventos(p)).filter(e => e.extra && e.tipo === 'respuesta' && !e.repeticion && !e.libre).length === antes + 5 && /terminado/.test(await p.textContent('#saludo')), 'tanda extra de 5, y el día sigue terminado');
+  }
+  await p.tap('#ir-progreso'); await p.waitForTimeout(80); ok(/Todo hecho/.test(await p.innerText('#hoy')), 'progreso tras estudiar más: ' + (await p.innerText('#hoy')).replace(/\n/g, ' ')); await p.tap('#ir-estudiar');
   const todos = await eventos(p);
   ok(todos.some(e => e.tipo === 'leccion' && e.motivo === 'no-me-la-se'), 'botón no me la sé registrado');
   ok(todos.filter(e => e.tipo === 'respuesta' && e.seDeduce && e.formulaBien === false).length === 1, 'fórmulas buenas dadas por buenas');

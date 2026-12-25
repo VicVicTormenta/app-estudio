@@ -2,6 +2,7 @@
 (function (g) {
   const { fsrs, createEmptyCard, Rating } = g.FSRS;
   const plan = fsrs({ request_retention: 0.9, enable_fuzz: false, enable_short_term: false });
+  const TANDA = 5, DE_CADA_EN_TANDA = 2; // «Estudiar más»: temas nuevos por tanda, y cuántos de ellos pueden ser fórmulas o de nivel examen
   const DIAS_PARA_SABERLA = 3, DIAS_PARA_SUBIR = 2, EXAMEN_AL_DIA = 3;
   const dia = f => { const d = new Date(f); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
 
@@ -31,6 +32,13 @@
     const vistas = new Set(eventos.filter(e => e.tipo === 'leccion' || (e.tipo === 'respuesta' && (e.formulaBien || !e.seDeduce))).map(e => e.pregunta));
     return new Set(conceptos.filter(c => (c.formula ? c.simbolos : c.ficha) && !vistas.has(c.id)).map(c => c.id));
   }
+  const baraja = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // Repasos que traerá un tema nuevo en una semana si se va acertando. Lo recién enseñado vuelve al día siguiente.
+  function repasosEnUnaSemana(ahora, ensenado) {
+    let carta = plan.next(createEmptyCard(ahora), ahora, ensenado ? Rating.Again : Rating.Good).card, n = 0;
+    while (carta.due - ahora <= 7 * 864e5) { n++; carta = plan.next(carta, carta.due, Rating.Good).card; }
+    return n;
+  }
   // Primero los repasos de más valor (peso en el examen por riesgo de olvido), mezclados; luego lo nuevo, por bloques.
   function sesion(banco, eventos, ahora, tope) {
     const est = estados(eventos), fuera = retiradas(eventos, banco.conceptos), hoy = dia(ahora);
@@ -46,7 +54,8 @@
     let cupoNuevas = (banco.nuevasPorDia ?? 15) - [...est.values()].filter(s => dia(s.primera) === hoy).length;
     let aplazadas = 0;
     const cabe = c => { if (!porEnsenar.has(c.id) || !conFormula.has(c.id)) return true; if (cupo > 0) { cupo--; return true; } aplazadas++; return false; };
-    const repasos = vivos.filter(c => est.has(c.id) && dia(est.get(c.id).carta.due) <= hoy).sort((a, b) => valor(b) - valor(a)).filter(cabe);
+    const repasos = vivos.filter(c => est.has(c.id) && dia(est.get(c.id).carta.due) <= hoy).sort((a, b) => valor(b) - valor(a)), pendientes = [...repasos];
+    repasos.splice(0, Infinity, ...pendientes.filter(cabe));
     // Con más repasos pendientes que el máximo del día, no entra nada nuevo.
     const maximo = banco.repasosPorDia ?? Infinity, repasados = [...est.values()].filter(s => dia(s.ultima) === hoy && dia(s.primera) !== hoy).length;
     const atasco = repasos.length + repasados > maximo;
@@ -58,11 +67,20 @@
     if (subidas.length > cupoExamen) aplazadas++;
     const nuevas = [...subidas.slice(0, Math.max(0, cupoExamen)), ...sinVer.filter(c => !c.tras)].filter(c => { if (cupoNuevas <= 0) { aplazadas++; return false; } if (!cabe(c)) return false; cupoNuevas--; return true; });
     const elegidos = repasos.slice(0, tope);
-    for (let i = elegidos.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [elegidos[i], elegidos[j]] = [elegidos[j], elegidos[i]]; }
+    baraja(elegidos);
     const cola = elegidos.concat(nuevas.slice(0, Math.max(0, tope - elegidos.length)));
     const manana = new Date(ahora); manana.setDate(manana.getDate() + 1);
     const futuras = vivos.filter(c => est.has(c.id)).map(c => est.get(c.id).carta.due).filter(d => dia(d) > hoy).sort((a, b) => a - b);
-    return { cola, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, atasco, proxima: aplazadas || atasco ? manana : futuras[0] };
+    // Terminado lo del día, se puede seguir: lo que dejó fuera el tope y, sin repasos pendientes, una tanda de temas nuevos.
+    let mas = null;
+    if (!cola.length && pendientes.length) mas = { tipo: 'repasos', cola: baraja(pendientes.slice(0, tope)), total: pendientes.length };
+    else if (!cola.length && sinVer.length) {
+      const orden = [...subidas, ...sinVer.filter(c => !c.tras)], usados = {}, tanda = [];
+      for (const c of orden) { const t = c.tras ? 'examen' : c.formula ? 'formula' : 'dato'; if (tanda.length < TANDA && (t === 'dato' || (usados[t] || 0) < DE_CADA_EN_TANDA)) { usados[t] = (usados[t] || 0) + 1; tanda.push(c); } }
+      for (const c of orden) if (tanda.length < TANDA && !tanda.includes(c)) tanda.push(c);
+      mas = { tipo: 'nuevas', cola: tanda, total: sinVer.length, repasos: tanda.reduce((n, c) => n + repasosEnUnaSemana(ahora, porEnsenar.has(c.id)), 0), manana: futuras.filter(d => dia(d) === dia(manana)).length };
+    }
+    return { cola, mas, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, atasco, proxima: aplazadas || atasco ? manana : futuras[0] };
   }
   g.Repaso = { estados, sesion, sinPresentar, retiradas, dia };
 })(globalThis);

@@ -6,7 +6,7 @@
   const crea = (t, texto, clase) => { const e = document.createElement(t); if (texto !== undefined) e.textContent = texto; if (clase) e.className = clase; return e; };
   const pintaFormula = s => F.dibujar(F.leer(F.partir(s)));
 
-  let banco = null, cola = [], hechas = 0, total = 0, repHechas = 0, repTotal = 0, libre = false, marcador;
+  let banco = null, cola = [], hechas = 0, total = 0, repHechas = 0, repTotal = 0, libre = false, extra = false, marcador;
   let q, fichas, cursor, ecs = [], puestos, resultado, elegida, inicio, porEnsenar = new Set(), ayuda, revisiones, primeraEleccion, fallo;
 
   // ---- Dibujos del banco: solo formas y texto ----
@@ -34,29 +34,45 @@
       const clave = await E.ajuste('clave');
       $('saludo').textContent = 'Faltan las preguntas';
       $('plan').textContent = clave ? 'Se están descargando. Hace falta conexión solo esta vez.' : 'Pon la clave de envío en Progreso y se descargarán solas.';
-      $('empezar').hidden = $('practicar').hidden = $('prueba').hidden = true;
+      $('empezar').hidden = $('practicar').hidden = $('prueba').hidden = $('mas').hidden = $('mas-nota').hidden = true;
       return;
     }
     const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
     muestra('inicio'); pintarPrueba(ev);
     const n = s.cola.length, hoy = s.repasos + s.nuevas, form = s.cola.filter(c => c.formula && s.porEnsenar.has(c.id)).length;
     $('empezar').hidden = !n; $('practicar').hidden = s.porEnsenar.size === s.vivos.length;
-    $('practicar').className = n ? 'suave' : 'fuerte';
+    pintarMas(s, n);
     $('saludo').textContent = n ? (hoy === 1 ? 'Hoy toca 1 pregunta' : `Hoy tocan ${hoy} preguntas`) : 'Hoy ya has terminado';
     $('plan').textContent = n
       ? [s.repasos && `${s.repasos} de repaso`, s.nuevas && `${s.nuevas} ${s.nuevas === 1 ? 'nueva' : 'nuevas'}`].filter(Boolean).join(' y ') + (hoy > n ? `, en sesiones de ${TOPE}.` : '.') + (form ? ` Ahora te enseño ${form === 1 ? 'una fórmula' : form + ' fórmulas'}.` : '') + (s.atasco ? ' Hoy no entra nada nuevo, para ponerte al día con los repasos.' : '') + (deHoy(ev) ? ` Ya llevas ${deHoy(ev)} hechas hoy.` : '')
       : s.proxima ? 'El próximo repaso es el ' + s.proxima.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }) + '.' : '';
   }
-  async function empezar(sinContar) {
+  const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  // Pasado el tope del día, seguir es decisión suya: se avisa de lo que trae y ya está.
+  function pintarMas({ mas, vivos, est }, n) {
+    $('mas').hidden = !mas; $('mas-nota').hidden = !!n; $('practicar').className = n || mas ? 'suave' : 'fuerte';
+    if (n) return;
+    if (!mas) { $('mas-nota').textContent = vivos.every(c => est.has(c.id)) ? 'Ya has visto todos los temas que hay.' : ''; return; }
+    const k = mas.cola.length;
+    if (mas.tipo === 'repasos') {
+      $('mas').textContent = `Estudiar más: ${cuantos(k, 'repaso', 'repasos')}`;
+      $('mas-nota').textContent = `Con el tope del día se ${mas.total === 1 ? 'ha' : 'han'} quedado fuera ${cuantos(mas.total, 'repaso', 'repasos')}. Si sigues, van antes que lo nuevo.`;
+    } else {
+      $('mas').textContent = `Estudiar más: ${cuantos(k, 'tema nuevo', 'temas nuevos')}`;
+      $('mas-nota').textContent = `Si sigues, ${k === 1 ? 'este tema añade' : `estos ${k} temas añaden`} unos ${mas.repasos} repasos en los próximos 7 días. Mañana ya tienes ${cuantos(mas.manana, 'repaso', 'repasos')}.`;
+    }
+  }
+  async function empezar(sinContar, seguir = false) {
     const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
-    libre = sinContar; porEnsenar = s.porEnsenar;
-    cola = (libre ? P.mezcla(s.vivos.filter(c => !porEnsenar.has(c.id))).slice(0, TOPE) : s.cola).map(c => ({ c, anterior: s.est.get(c.id)?.variante, evitar: s.est.get(c.id)?.aciertos.map(a => a.variante), test: !!s.est.get(c.id)?.sabida }));
+    libre = sinContar; extra = seguir; porEnsenar = s.porEnsenar;
+    cola = (libre ? P.mezcla(s.vivos.filter(c => !porEnsenar.has(c.id))).slice(0, TOPE) : seguir ? s.mas?.cola || [] : s.cola).map(c => ({ c, anterior: s.est.get(c.id)?.variante, evitar: s.est.get(c.id)?.aciertos.map(a => a.variante), test: !!s.est.get(c.id)?.sabida }));
     hechas = 0; total = cola.length; repHechas = repTotal = 0;
     marcador = { bien: 0, dudas: 0, aprendiendo: 0, seguroMal: 0, fallos: {} };
     siguiente();
   }
   $('empezar').addEventListener('click', () => empezar(false));
   $('practicar').addEventListener('click', () => empezar(true));
+  $('mas').addEventListener('click', () => empezar(false, true));
 
   const PASOS = ['leccion', 'eleccion', 'formula', 'datos', 'resultado', 'escribir', 'opciones', 'final'];
   function muestra(s) { for (const x of ['inicio', 'pregunta', 'cierre', 'examen', 'entrega', 'nota']) $(x).hidden = x !== s; }
@@ -456,7 +472,7 @@
       pregunta: q.c.id, rev: q.c.rev, modo: puestos ? 'formula' : escrita ? 'escrita' : conFormula ? 'formula+opciones' : 'opciones', variante: q.variante, enunciado: q.enunciado,
       primeraEleccion: q.c.formula && !q.conFormula ? null : primeraEleccion, seDeduce: !!q.c.formula, formula: conFormula ? ecs.map(e => e.s).join(' ; ') : null, formulaBien, puestos, resultado,
       opciones: puestos || escrita ? null : q.opciones.map(o => o.t), elegida: puestos ? null : escrita ? (Array.isArray(elegida) ? elegida.map(i => P.COLORES[i][0]).join(', ') : elegida) : elegida.t, correcta: q.correcta,
-      acierto, seguro, fallo: fallo?.tipo ?? null, ayuda, revisiones, segundos: Math.round((Date.now() - inicio) / 1000), libre, repeticion: q.repeticion
+      acierto, seguro, fallo: fallo?.tipo ?? null, ayuda, revisiones, segundos: Math.round((Date.now() - inicio) / 1000), libre, extra, repeticion: q.repeticion
     });
   }
   function explicar() {
@@ -639,7 +655,7 @@
   }
   $('form-cierre').addEventListener('submit', async e => {
     e.preventDefault();
-    await registrar('cierre', { ...marcador, hechas, libre, atasco: $('atasco').value.trim(), pega: $('pega').value.trim() });
+    await registrar('cierre', { ...marcador, hechas, libre, extra, atasco: $('atasco').value.trim(), pega: $('pega').value.trim() });
     sincronizar('fin de sesión');
     pintarInicio();
   });
