@@ -24,6 +24,11 @@
     <p id="plan"></p>
     <button type="button" id="empezar" class="fuerte">Empezar</button>
     <button type="button" id="practicar" class="suave">Practicar sin que cuente</button>
+    <div id="prueba" hidden>
+      <h2 id="prueba-titulo"></h2>
+      <p id="prueba-nota"></p>
+      <button type="button" id="ir-prueba" class="suave"></button>
+    </div>
   </section>
 
   <section id="pregunta" hidden>
@@ -102,6 +107,40 @@
     </div>
   </section>
 
+  <section id="examen" hidden>
+    <div class="fila cabecera"><b id="ex-cuenta"></b><button type="button" id="ex-pausa" class="enlace">Pausar</button><button type="button" id="ex-todas" class="enlace">Ver todas</button></div>
+    <div id="ex-avance" class="avance"><span></span></div>
+    <p id="ex-enunciado" tabindex="-1"></p>
+    <div id="ex-figura"></div>
+    <div id="ex-opciones" class="opciones"></div>
+    <button type="button" id="ex-duda" class="suave" aria-pressed="false">Tengo dudas</button>
+    <div class="fila abajo">
+      <button type="button" id="ex-antes" class="suave">Anterior</button>
+      <button type="button" id="ex-despues" class="fuerte">Siguiente</button>
+    </div>
+  </section>
+
+  <section id="entrega" hidden>
+    <h1>Tus respuestas</h1>
+    <p id="entrega-nota"></p>
+    <div id="casillas"></div>
+    <div id="entrega-leyenda"></div>
+    <button type="button" id="ex-seguir" class="suave"></button>
+    <button type="button" id="ex-entregar" class="fuerte">Entregar y ver el resultado</button>
+    <button type="button" id="ex-salir" class="enlace">Dejarlo para luego</button>
+  </section>
+
+  <section id="nota" hidden>
+    <h1 id="nota-titulo"></h1>
+    <div id="nota-resumen"></div>
+    <h2>Por bloques</h2>
+    <div id="nota-bloques"></div>
+    <h2>Corrección</h2>
+    <p class="nota">Toca una pregunta para ver la explicación.</p>
+    <div id="nota-lista"></div>
+    <button type="button" id="nota-volver" class="suave">Volver al inicio</button>
+  </section>
+
   <section id="cierre" hidden>
     <h1 id="cierre-titulo"></h1>
     <ul id="cierre-datos"></ul>
@@ -139,6 +178,7 @@
 <script src="fsrs.js"></script>
 <script src="repaso.js"></script>
 <script src="preguntas.js"></script>
+<script src="examen.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

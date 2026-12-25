@@ -126,6 +126,42 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = c.pages()[0]; p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto(`http://localhost:${PUERTO}/`); await p.waitForSelector('#empezar:visible'); return [c, p]; };
   [c, p] = await seguirSin();
   ok(TODO || /tocan 10/.test(await p.textContent('#saludo')), 'abre sin conexión con las preguntas');
+  // Prueba de nivel: sin conexión, con pausa y cierre a medias, y sin tocar el repaso.
+  if (banco.examen && !TODO) {
+    const ex = banco.examen, plan = [await p.textContent('#saludo'), await p.textContent('#plan')].join(), ancho = () => p.evaluate(() => document.documentElement.scrollWidth <= 360);
+    await p.tap('#ir-prueba'); await p.waitForSelector('#examen:visible');
+    const vistas = [], cual = async () => { const e = await p.textContent('#ex-enunciado'); return ex.preguntas.find(x => x.enunciado === e); };
+    const toca = async t => p.locator('#ex-opciones button').filter({ has: p.locator('span', { hasText: new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).tap();
+    let alta = 0;
+    for (let i = 0; i < 40; i++) {
+      const x = await cual(); vistas.push(x.id);
+      ok(await p.textContent('#ex-cuenta') === `Pregunta ${i + 1} de 40` && await p.locator('#ex-opciones button').count() === 4 && await ancho(), 'prueba: ' + x.id);
+      alta = Math.max(alta, await p.evaluate(() => document.documentElement.scrollHeight));
+      if (x.figura || i < 2) await foto(p, 'n-' + x.id);
+      if (i === 5) { /* en blanco */ } else if (i % 10 === 1) { await toca('No lo sé'); ok(await p.isDisabled('#ex-duda'), 'no lo sé no lleva duda'); }
+      else { await toca(x.opciones[i % 10 === 2 ? 1 : 0].t); if (i % 10 === 3) await p.tap('#ex-duda'); if (i === 3) await foto(p, 'n-elegida'); }
+      ok(!/[✓✗]/.test(await p.innerText('#examen')), 'sin corregir');
+      if (i === 12) {
+        await p.tap('#ex-pausa'); await p.waitForSelector('#inicio:visible'); ok(/12 de 40/.test(await p.textContent('#prueba-nota')), 'pausa: ' + await p.textContent('#prueba-nota')); await foto(p, 'n-pausa');
+        ok([await p.textContent('#saludo'), await p.textContent('#plan')].join() === plan, 'la prueba no cambia lo que toca hoy');
+        await c.close(); [c, p] = await seguirSin(); await p.tap('#ir-prueba'); await p.waitForSelector('#examen:visible');
+        ok((await cual()).id === vistas[5], 'al volver, va a la que quedó en blanco'); await p.tap('#ex-todas'); await foto(p, 'n-entrega'); await p.locator('#casillas button').nth(12).tap();
+        ok((await cual()).id === x.id && await p.locator('#ex-opciones [aria-pressed=true]').count() === 1, 'mismo orden y respuesta guardada tras cerrar');
+      }
+      await p.tap('#ex-despues');
+    }
+    console.log('   pantalla más alta', alta);
+    ok(new Set(vistas).size === 40 && /Queda 1 sin/.test(await p.textContent('#entrega-nota')), 'entrega: ' + await p.textContent('#entrega-nota'));
+    await p.tap('#ex-seguir'); ok((await cual()).id === vistas[5], 'ir a la que falta'); await p.tap('#ex-antes'); ok((await cual()).id === vistas[4], 'anterior'); await p.tap('#ex-todas');
+    await p.tap('#ex-entregar'); await p.waitForSelector('#nota:visible');
+    ok(await p.textContent('#nota-titulo') === '31 de 40 acertadas' && /27 bien y seguro.*4 bien con dudas.*4 mal.*5 no lo sé/s.test(await p.innerText('#nota-resumen')), 'resultado: ' + (await p.innerText('#nota-resumen')).replace(/\n/g, ' '));
+    await foto(p, 'n-nota');
+    ok(await p.locator('#nota-bloques .bloque').count() === 7 && await p.locator('#nota-lista details').count() === 40, 'por bloques y corrección');
+    for (const d of await p.locator('#nota-lista summary').all()) await d.evaluate(e => e.click());
+    await p.waitForTimeout(100); ok(await p.locator('#nota-lista .ok').count() === 40 && await p.locator('#nota-lista .no').count() === 4 && await ancho() && !/undefined|NaN/.test(await p.innerText('#nota')), 'corrección completa'); await foto(p, 'n-correccion');
+    await p.tap('#nota-volver'); await p.waitForSelector('#inicio:visible'); ok(/Ver el resultado/.test(await p.textContent('#ir-prueba')) && [await p.textContent('#saludo'), await p.textContent('#plan')].join() === plan, 'tras entregar, el día sigue igual'); await foto(p, 'n-inicio');
+    await p.tap('#ir-progreso'); await p.waitForTimeout(80); ok(/^0 hechas, quedan 10/.test(await p.innerText('#hoy')) && /^0 de/.test(await p.innerText('#temario')), 'el progreso no la cuenta'); await p.tap('#ir-estudiar');
+  }
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible');
   const sesion = async modos => {
     const orden = [];

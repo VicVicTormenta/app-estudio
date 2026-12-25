@@ -1,6 +1,6 @@
 {
   const $ = i => document.getElementById(i);
-  const F = Formula, E = Envio, P = Preguntas;
+  const F = Formula, E = Envio, P = Preguntas, X = Examen;
   const { num } = P;
   const TOPE = 15;
   const crea = (t, texto, clase) => { const e = document.createElement(t); if (texto !== undefined) e.textContent = texto; if (clase) e.className = clase; return e; };
@@ -29,15 +29,16 @@
 
   // ---- Inicio y sesión ----
   async function pintarInicio() {
-    muestra('inicio');
     if (!banco) {
+      muestra('inicio');
       const clave = await E.ajuste('clave');
       $('saludo').textContent = 'Faltan las preguntas';
       $('plan').textContent = clave ? 'Se están descargando. Hace falta conexión solo esta vez.' : 'Pon la clave de envío en Progreso y se descargarán solas.';
-      $('empezar').hidden = $('practicar').hidden = true;
+      $('empezar').hidden = $('practicar').hidden = $('prueba').hidden = true;
       return;
     }
     const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
+    muestra('inicio'); pintarPrueba(ev);
     const n = s.cola.length, hoy = s.repasos + s.nuevas, form = s.cola.filter(c => c.formula && s.porEnsenar.has(c.id)).length;
     $('empezar').hidden = !n; $('practicar').hidden = s.porEnsenar.size === s.vivos.length;
     $('practicar').className = n ? 'suave' : 'fuerte';
@@ -58,7 +59,7 @@
   $('practicar').addEventListener('click', () => empezar(true));
 
   const PASOS = ['leccion', 'eleccion', 'formula', 'datos', 'resultado', 'escribir', 'opciones', 'final'];
-  function muestra(s) { for (const x of ['inicio', 'pregunta', 'cierre']) $(x).hidden = x !== s; }
+  function muestra(s) { for (const x of ['inicio', 'pregunta', 'cierre', 'examen', 'entrega', 'nota']) $(x).hidden = x !== s; }
   function paso(p) {
     for (const x of PASOS) $('paso-' + x).hidden = x !== p;
     $('confianza').hidden = p !== 'resultado';
@@ -422,6 +423,130 @@
     $('revisar').hidden = $('creible').hidden = false; siguiente();
   });
 
+  // ---- Prueba de nivel: seguida, sin corregir hasta entregar, y aparte del repaso ----
+  let ex = null, pos = 0, desde = 0;
+  const abc = 'abc', minutos = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+  function pintarPrueba(ev) {
+    const e = banco.examen;
+    $('prueba').hidden = !e;
+    if (!e) return;
+    const x = X.estado(e, ev), n = e.preguntas.length;
+    $('prueba-titulo').textContent = e.titulo;
+    $('prueba-nota').textContent = x.terminado ? 'Ya está hecha. Puedes repasar la corrección cuando quieras.'
+      : x.empezado ? `Llevas ${x.contestadas} de ${n} contestadas.` : `${n} preguntas con la dificultad del examen. No se corrige hasta el final y puedes parar cuando quieras. No cambia tus repasos.`;
+    $('ir-prueba').textContent = x.terminado ? 'Ver el resultado' : x.empezado ? 'Seguir la prueba' : 'Empezar la prueba';
+  }
+  $('ir-prueba').addEventListener('click', async () => {
+    const e = banco.examen;
+    ex = X.estado(e, await E.eventos());
+    if (ex.terminado) return pintarNota();
+    if (!ex.empezado) {
+      await registrar('examen-inicio', { examen: e.id, semilla: crypto.getRandomValues(new Uint32Array(1))[0] });
+      ex = X.estado(e, await E.eventos());
+    }
+    if (ex.primera < ex.orden.length) verPregunta(ex.primera); else pintarEntrega();
+  });
+  const figura = (x, donde) => $(donde).replaceChildren(...(x.p.figura ? [dibujo(x.p.figura, {})] : []));
+  function verPregunta(i) {
+    pos = i; desde = Date.now();
+    const x = ex.orden[i], n = ex.orden.length;
+    $('ex-cuenta').textContent = `Pregunta ${i + 1} de ${n}`;
+    $('ex-avance').firstElementChild.style.transform = `scaleX(${(i + 1) / n})`;
+    $('ex-enunciado').textContent = x.p.enunciado;
+    figura(x, 'ex-figura');
+    $('ex-opciones').replaceChildren(...[...x.opciones, 'nose'].map((k, j) => {
+      const b = crea('button', '', k === 'nose' ? 'nose' : '');
+      b.type = 'button';
+      if (k !== 'nose') b.append(crea('b', abc[j]));
+      b.append(crea('span', k === 'nose' ? 'No lo sé' : x.p.opciones[k].t));
+      b.addEventListener('click', () => { x.elegida = k; if (k === 'nose') x.duda = false; pintarElegida(); guardarExamen(); });
+      return b;
+    }));
+    $('ex-antes').disabled = !i;
+    $('ex-despues').textContent = i + 1 < n ? 'Siguiente' : 'Terminar';
+    pintarElegida(); muestra('examen'); window.scrollTo(0, 0);
+    $('ex-enunciado').focus({ preventScroll: true });
+  }
+  function pintarElegida() {
+    const x = ex.orden[pos];
+    [...$('ex-opciones').children].forEach((b, j) => b.setAttribute('aria-pressed', x.elegida === (x.opciones[j] ?? 'nose')));
+    $('ex-duda').setAttribute('aria-pressed', x.duda);
+    $('ex-duda').disabled = x.elegida === null || x.elegida === 'nose';
+  }
+  // Cada toque se guarda al momento, con el tiempo que ha estado la pregunta en pantalla.
+  function guardarExamen() {
+    const x = ex.orden[pos], segundos = Math.round((Date.now() - desde) / 1000);
+    desde = Date.now();
+    return registrar('examen-respuesta', { examen: banco.examen.id, pregunta: x.p.id, elegida: x.elegida, duda: x.duda, nota: X.nota(x), segundos });
+  }
+  const dejarPregunta = () => { if (!$('examen').hidden && Date.now() - desde > 3000) return guardarExamen(); };
+  $('ex-duda').addEventListener('click', () => { const x = ex.orden[pos]; x.duda = !x.duda; pintarElegida(); guardarExamen(); });
+  $('ex-antes').addEventListener('click', () => { dejarPregunta(); verPregunta(pos - 1); });
+  $('ex-despues').addEventListener('click', () => { dejarPregunta(); if (pos + 1 < ex.orden.length) verPregunta(pos + 1); else pintarEntrega(); });
+  $('ex-todas').addEventListener('click', () => { dejarPregunta(); pintarEntrega(); });
+  async function pausar() { await dejarPregunta(); await pintarInicio(); sincronizar('pausa de la prueba'); }
+  $('ex-pausa').addEventListener('click', pausar);
+  $('ex-salir').addEventListener('click', pausar);
+  function pintarEntrega() {
+    const o = ex.orden, blanco = o.filter(x => x.elegida === null).length, nose = o.filter(x => x.elegida === 'nose').length, dudas = o.filter(x => x.duda).length;
+    $('entrega-nota').textContent = blanco ? `${blanco === 1 ? 'Queda 1 sin contestar' : `Quedan ${blanco} sin contestar`}. Si entregas así, cuentan como «No lo sé».` : 'Todas contestadas. Toca un número si quieres volver a una. Después de entregar ya no se puede cambiar.';
+    $('casillas').replaceChildren(...o.map((x, i) => {
+      const e = x.elegida === null ? 'sin contestar' : x.elegida === 'nose' ? 'no lo sé' : x.duda ? 'con dudas' : 'contestada';
+      const b = crea('button', i + 1, { 'sin contestar': 'k0', 'no lo sé': 'k5', 'con dudas': 'k4', contestada: 'k2' }[e]);
+      b.type = 'button'; b.setAttribute('aria-label', `Pregunta ${i + 1}, ${e}`);
+      b.addEventListener('click', () => verPregunta(i));
+      return b;
+    }));
+    $('entrega-leyenda').replaceChildren(leyenda([[o.length - blanco - nose - dudas, 'contestadas', 'k2'], [dudas, 'con dudas', 'k4'], [nose, 'no lo sé', 'k5'], [blanco, 'sin contestar', 'k0']]));
+    const i = o.findIndex(x => x.elegida === null);
+    $('ex-seguir').hidden = i < 0; $('ex-seguir').textContent = `Ir a la ${i + 1}, sin contestar`; $('ex-seguir').onclick = () => verPregunta(i);
+    muestra('entrega'); window.scrollTo(0, 0);
+  }
+  $('ex-entregar').addEventListener('click', async () => {
+    const r = X.resultado(ex.orden);
+    await registrar('examen-fin', { examen: banco.examen.id, ...r });
+    ex = X.estado(banco.examen, await E.eventos());
+    pintarNota(); sincronizar('fin de la prueba');
+  });
+  const TROZOS = r => [[r.bien, 'bien y seguro', 'k1'], [r.duda, 'bien con dudas', 'k4'], [r.mal, 'mal', 'k3'], [r.nose, 'no lo sé', 'k5']];
+  function pintarNota() {
+    const o = ex.orden, r = X.resultado(o);
+    $('nota-titulo').textContent = `${r.bien + r.duda} de ${r.total} acertadas`;
+    $('nota-resumen').replaceChildren(barra(r.total, TROZOS(r)), leyenda(TROZOS(r)),
+      ...(r.malSeguro ? [crea('p', `${r.malSeguro === 1 ? 'Fallaste 1' : `Fallaste ${r.malSeguro}`} sin marcar dudas. Es lo primero que conviene mirar.`)] : []),
+      crea('p', `Tiempo: ${minutos(ex.segundos)}, unos ${Math.round(ex.segundos / r.total)} segundos por pregunta.`, 'nota'));
+    $('nota-bloques').replaceChildren(...r.bloques.map(b => {
+      const d = crea('div', '', 'bloque'), f = crea('div');
+      f.append(crea('span', b.nombre), crea('b', `${b.bien + b.duda} de ${b.total}`)); d.append(f, barra(b.total, TROZOS(b))); return d;
+    }), crea('p', 'Los bloques con 3 o 4 preguntas son solo una orientación.', 'nota'));
+    const GRUPOS = [['mal', 'Falladas'], ['nose', 'No lo sabías'], ['duda', 'Bien, con dudas'], ['bien', 'Bien y seguro']];
+    $('nota-lista').replaceChildren(...GRUPOS.flatMap(([k, t]) => {
+      const l = o.map((x, i) => [x, i]).filter(([x]) => X.nota(x) === k);
+      return l.length ? [crea('h3', `${t} (${l.length})`), ...l.map(([x, i]) => corregida(x, i))] : [];
+    }));
+    muestra('nota'); window.scrollTo(0, 0);
+  }
+  function corregida(x, i) {
+    const d = crea('details'), t = crea('summary', `${i + 1}. ${x.p.enunciado}`), c = crea('div', '', 'opciones');
+    // El contenido se pinta al abrirla.
+    d.addEventListener('toggle', () => {
+      if (!d.open || c.childElementCount) return;
+      if (x.p.figura) c.append(dibujo(x.p.figura, {}));
+      x.opciones.forEach((k, j) => {
+        const y = x.p.opciones[k], mia = x.elegida === k, b = crea('div', '', 'opcion' + (y.ok ? ' ok' : mia ? ' no' : '')), s = crea('span', y.t);
+        if (mia) s.append(crea('small', 'Tu respuesta' + (x.duda ? ', con dudas' : '')));
+        b.append(crea('b', abc[j]), s, ...(y.ok ? [crea('span', '✓')] : mia ? [crea('span', '✗')] : []));
+        c.append(b);
+      });
+      const y = x.p.opciones[x.elegida];
+      if (y?.porque) c.append(crea('p', y.porque, 'tuyo'));
+      c.append(crea('p', x.p.explicacion));
+    });
+    d.append(t, c);
+    return d;
+  }
+  $('nota-volver').addEventListener('click', pintarInicio);
+
   // ---- Cierre ----
   const FALLOS = {
     unidades: 'unidades', datos: 'copiar mal un dato', formula: 'fórmula equivocada', 'raiz-de-3': '√3', 'factor-de-potencia': 'olvidar cos φ', parentesis: 'paréntesis',
@@ -556,6 +681,7 @@
   $('enviar-ya').addEventListener('click', () => sincronizar('botón'));
 
   function ver(p) {
+    if (p === 'progreso') dejarPregunta(); else desde = Date.now();
     for (const x of ['estudiar', 'progreso']) { $(x).hidden = x !== p; $('ir-' + x).toggleAttribute('aria-current', x === p); }
     if (p === 'progreso') estado();
   }
@@ -564,7 +690,8 @@
 
   addEventListener('online', () => sincronizar('app abierta'));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return segundoPlano();
+    if (document.hidden) { dejarPregunta(); return segundoPlano(); }
+    desde = Date.now();
     if (!$('inicio').hidden) pintarInicio();
     sincronizar('app abierta');
   });

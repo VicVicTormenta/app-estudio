@@ -1,5 +1,5 @@
 // Uso: node pruebas/banco.test.js ruta/a/preguntas.json
-for (const f of ['formula', 'fsrs', 'repaso', 'preguntas']) { const m = require('../' + f + '.js'); if (f === 'fsrs') globalThis.FSRS = m; }
+for (const f of ['formula', 'fsrs', 'repaso', 'preguntas', 'examen']) { const m = require('../' + f + '.js'); if (f === 'fsrs') globalThis.FSRS = m; }
 const F = Formula, P = Preguntas, banco = JSON.parse(require('fs').readFileSync(process.argv[2]));
 let mal = 0; const ok = (c, m) => { if (!c) { mal++; console.log('MAL', m); } };
 for (const c of banco.conceptos) {
@@ -52,4 +52,29 @@ for (const c of banco.conceptos) if (c.formula) { ok(c.nombre && c.simbolos && F
 ok(!Repaso.sesion(banco, [{ tipo: 'mala', pregunta: id, rev: 1, hora: '2027' }], new Date(t0), 15).cola.some(c => c.id === id), 'retirada');
 const enPlan = banco.temario.flatMap(b => b.bloques); ok(banco.temario.reduce((a, b) => a + b.total, 0) === 510, 'plan de 510');
 for (const c of banco.conceptos) { ok(enPlan.filter(b => b === c.bloque).length === 1, c.id + ' sin bloque en el plan'); for (const v of c.variantes) ok(!/^¿Y /.test(v.enunciado), c.id + ' depende de otra pregunta'); }
+// Prueba tipo examen.
+const X = Examen, x = banco.examen;
+if (x) {
+  ok(x.preguntas.length === 40 && new Set(x.preguntas.map(p => p.id)).size === 40, '40 preguntas distintas');
+  const n = {}; for (const p of x.preguntas) {
+    n[p.bloque] = (n[p.bloque] || 0) + 1;
+    ok(p.opciones.length === 3 && new Set(p.opciones.map(o => o.t)).size === 3 && p.opciones.filter(o => o.ok).length === 1 && p.opciones.every(o => o.ok || o.porque), p.id + ' opciones');
+    ok(p.fuente.length && p.fuente.every(Boolean) && p.explicacion && !/undefined|NaN|[{}]/.test(JSON.stringify([p.enunciado, p.explicacion, p.figura, p.opciones.map(o => [o.t, o.porque])])), p.id + ' texto');
+    ok(!banco.conceptos.some(c => c.id === p.id || c.variantes.some(v => v.enunciado === p.enunciado)), p.id + ' repetida en el repaso');
+  }
+  console.log('prueba', n);
+  const h = i => new Date(t0 + i * 1000).toISOString(), ini = { tipo: 'examen-inicio', examen: x.id, semilla: 12345, hora: h(0) };
+  const re = (i, pr, elegida, duda = false) => ({ tipo: 'examen-respuesta', examen: x.id, pregunta: pr.id, elegida, duda, segundos: 10, hora: h(i) });
+  ok(!X.estado(x, []).empezado, 'sin empezar');
+  const a = X.estado(x, [ini]), b = X.estado(x, [ini]); ok(JSON.stringify(a) === JSON.stringify(b) && a.primera === 0 && a.orden.length === 40, 'mismo orden al volver');
+  const sitio = [0, 0, 0]; for (let k = 0; k < 50; k++) X.estado(x, [{ ...ini, semilla: k * 7919 }]).orden.forEach(o => sitio[o.opciones.indexOf(o.p.opciones.findIndex(y => y.ok))]++);
+  ok(sitio.every(v => v > 570 && v < 770), 'la buena, repartida entre a, b y c: ' + sitio);
+  const O = a.orden.map(o => o.p), buena = p => p.opciones.findIndex(o => o.ok), mala = p => p.opciones.findIndex(o => !o.ok);
+  const l = [ini, re(1, O[0], mala(O[0])), re(2, O[0], buena(O[0])), re(3, O[1], buena(O[1]), true), re(4, O[2], mala(O[2])), re(5, O[3], 'nose'), re(6, O[5], mala(O[5]), true)];
+  const z = X.estado(x, [...l].reverse()), r = X.resultado(z.orden);
+  ok(z.contestadas === 5 && z.primera === 4 && z.segundos === 60 && !z.terminado, 'a medias: vale la última respuesta');
+  ok(r.bien === 1 && r.duda === 1 && r.mal === 2 && r.nose === 36 && r.malSeguro === 1 && r.bloques.reduce((s, y) => s + y.total, 0) === 40, 'resultado');
+  const antes = Repaso.sesion(banco, [ev(0)], new Date(t0), 15), luego = Repaso.sesion(banco, [ev(0), ...l], new Date(t0), 15);
+  ok(antes.nuevas === luego.nuevas && antes.repasos === luego.repasos && antes.est.size === luego.est.size && antes.porEnsenar.size === luego.porEnsenar.size, 'no toca el repaso');
+}
 console.log(mal ? mal + ' fallos' : 'todo bien'); process.exit(mal ? 1 : 0);

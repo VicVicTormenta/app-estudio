@@ -12,7 +12,7 @@ main>section{display:flex;flex-direction:column;gap:12px;flex:1}
 .paso{display:flex;flex-direction:column;gap:12px}
 .paso p{margin:0}
 #paso-formula{flex:1}
-#enunciado{margin:0;font-size:18px}
+#enunciado,#ex-enunciado{margin:0;font-size:18px}
 #lienzo{min-height:58px;padding:8px;border:2px solid var(--azul2);border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;row-gap:6px;font-size:23px}
 #lienzo button{border:0;background:none;color:inherit;font:inherit;padding:5px 4px;min-height:40px}
 #lienzo i{width:2px;height:30px;background:var(--azul2);animation:p 1.1s steps(2) infinite}
@@ -53,16 +53,16 @@ form label,#porque label{font-weight:600}
 #cierre-datos b{font-size:20px}
 #cuenta{justify-content:space-between;align-items:baseline;font-size:15px;margin-bottom:-6px}#cuenta span{color:var(--gris);text-align:right}
 #avance.final span{background:var(--bien)}
-#avance{height:7px;border-radius:3px;background:var(--tecla);overflow:hidden}
-#avance span{display:block;height:100%;width:100%;background:var(--azul2);transform-origin:left;transform:scaleX(0)}
+#avance,.avance{height:7px;border-radius:3px;background:var(--tecla);overflow:hidden}
+#avance span,.avance span{display:block;height:100%;width:100%;background:var(--azul2);transform-origin:left;transform:scaleX(0)}
 #paso-eleccion{margin-top:auto}
 #pista{color:var(--ink);font-weight:600}
 #pista:empty,#figura:empty,.cadena:empty{display:none}
-#opciones{display:grid;gap:10px}
-#opciones button{min-height:56px;text-align:left;border:2px solid var(--linea);border-radius:10px;background:var(--bg);color:var(--ink);font:500 18px/1.3 system-ui,Roboto,sans-serif;padding:10px 14px;display:flex;gap:10px;justify-content:space-between;align-items:center;opacity:1}
-#opciones [aria-pressed=true]{border-color:var(--azul2);background:light-dark(#e3effc,#1b3553)}
-#opciones .ok{border-color:var(--bien);background:light-dark(#dff3e6,#123c25)}
-#opciones .no{border-color:var(--mal);background:light-dark(#fbe4e2,#4a1c19)}
+#opciones,.opciones{display:grid;gap:10px}
+#opciones button,.opciones button,.opcion{min-height:56px;text-align:left;border:2px solid var(--linea);border-radius:10px;background:var(--bg);color:var(--ink);font:500 18px/1.3 system-ui,Roboto,sans-serif;padding:10px 14px;display:flex;gap:10px;justify-content:space-between;align-items:center;opacity:1}
+#opciones [aria-pressed=true],.opciones [aria-pressed=true]{border-color:var(--azul2);background:light-dark(#e3effc,#1b3553)}
+#opciones .ok,.opcion.ok{border-color:var(--bien);background:light-dark(#dff3e6,#123c25)}
+#opciones .no,.opcion.no{border-color:var(--mal);background:light-dark(#fbe4e2,#4a1c19)}
 #confianza{margin-top:auto}
 #confianza button{padding:0 8px;font-size:16px}
 #veredicto{font-size:22px;outline:0}
@@ -101,3 +101,15 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 .bloque{display:grid;gap:5px}.bloque>div:first-child{display:flex;justify-content:space-between;gap:10px;font-size:16px}.bloque .barra{height:9px}.bloque b{white-space:nowrap}
 #tecnico{margin-top:28px;border-top:1px solid var(--linea)}summary{padding:14px 0;min-height:48px;color:var(--gris);cursor:pointer}
 .bloque b,#cuenta b{flex:none;white-space:nowrap}
+
+#prueba{margin-top:22px;padding-top:4px;border-top:1px solid var(--linea);display:grid;gap:10px}#prueba p,#entrega p,#nota p{margin:0}
+#examen .cabecera{align-items:center;gap:16px;margin-bottom:-8px;font-size:15px}#ex-cuenta{flex:1}.cabecera .enlace{flex:none;padding:0;color:var(--azul2)}
+#ex-enunciado{outline:0}#ex-figura:empty{display:none}
+.opciones button{justify-content:flex-start;gap:12px;font-size:17px}.opciones button span,.opcion span:nth-child(2){flex:1}.opciones b{flex:none;color:var(--azul2)}.opciones .nose{min-height:48px;border-style:dashed}
+#ex-duda{min-height:46px}#ex-duda[aria-pressed=true]{background:light-dark(#f6dfa6,#5c4710)}#ex-duda:disabled,#ex-antes:disabled{opacity:.45}
+.abajo{margin-top:auto}
+#casillas{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}#casillas button{height:44px;padding:0;border:1px solid var(--linea);border-radius:8px;color:var(--ink);font:600 16px system-ui,Roboto,sans-serif}#casillas .k4{color:#141a22}
+.k5{background:light-dark(#9aa5b1,#6f7c8a)}
+#nota h2{margin-bottom:-4px}#nota h3{font-size:17px;margin:12px 0 0}#nota-resumen,#nota-bloques,#nota-lista{display:grid;gap:10px}
+#nota-lista details{border:1.5px solid var(--linea);border-radius:10px;padding:0 12px}#nota-lista summary{color:var(--ink);padding:12px 0}#nota-lista details>div{padding-bottom:14px}
+.opcion{justify-content:flex-start;gap:12px;font-size:16px;min-height:48px}.opcion small{display:block;color:var(--gris);font-size:14px}.tuyo{font-weight:600}
