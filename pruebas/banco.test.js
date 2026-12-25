@@ -3,14 +3,23 @@ for (const f of ['formula', 'fsrs', 'repaso', 'preguntas']) { const m = require(
 const F = Formula, P = Preguntas, banco = JSON.parse(require('fs').readFileSync(process.argv[2]));
 let mal = 0; const ok = (c, m) => { if (!c) { mal++; console.log('MAL', m); } };
 for (const c of banco.conceptos) {
-  if (c.formula) ok(P.formulaBien(c, F.comoEcuacion(F.leer(F.partir(c.formula)), c.incognita)), c.id + ' fórmula');
-  if (c.explicacion.despeje) ok(P.formulaBien(c, F.comoEcuacion(F.leer(F.partir(c.explicacion.despeje)), c.incognita)), c.id + ' despeje');
-  for (const e of c.errores || []) ok(!P.formulaBien(c, F.comoEcuacion(F.leer(F.partir(e.formula)), c.incognita)), c.id + ' error que es correcto: ' + e.formula);
+  if (c.formula) ok(P.formulaBien(c, [F.comoEcuacion(F.leer(F.partir(c.formula)), c.incognita)]), c.id + ' fórmula');
+  if (c.explicacion.despeje) ok(P.formulaBien(c, [F.comoEcuacion(F.leer(F.partir(c.explicacion.despeje)), c.incognita)]), c.id + ' despeje');
+  for (const e of c.errores || []) if (!e.crudo) ok(!P.formulaBien(c, [F.comoEcuacion(F.leer(F.partir(e.formula)), c.incognita)]), c.id + ' error que es correcto: ' + e.formula);
   if (process.argv[3]) for (let i = 0; i < 3; i++) { const q = P.crear(c, { anterior: (i + 1) % 3 }); console.log('·', q.enunciado, '|', q.opciones.map(o => (o.ok ? '*' : '') + o.t).join(' / ')); }
   for (let i = 0; i < 400; i++) {
     const q = P.crear(c, {}), t = q.opciones.map(o => o.t);
-    ok(t.length === 3 && new Set(t).size === 3 && q.opciones.filter(o => o.ok).length === 1, c.id + ' opciones ' + t);
+    if (!q.escribe) ok(t.length === 3 && new Set(t).size === 3 && q.opciones.filter(o => o.ok).length === 1, c.id + ' opciones ' + t);
     ok(!/[{}]|NaN|undefined/.test(q.enunciado + t + P.rellena(JSON.stringify([c.explicacion.texto, c.explicacion.piezas, c.explicacion.dibujo, c.explicacion.tabla?.filas, c.figura]).replace(/[{}](?=")/g, m => m), q.m).replace(/^.*$/s, s => s.replace(/"marca"|"filas"/g, ''))), c.id + ' plantilla: ' + q.enunciado);
+    if (q.escribe) {
+      const m = q.escribe.modo, r = m === 'bandas' ? q.bandas : q.correcta;
+      ok(P.corrige(q, r), c.id + ' no acepta la correcta ' + q.correcta);
+      for (const v of q.escribe.vale || []) ok(P.corrige(q, v), c.id + ' no acepta ' + v);
+      if (m === 'numero') ok(P.corrige(q, String(q.escribe.valor).replace('.', ',')), c.id + ' número pelado');
+      for (const f of c.generador ? m === 'bandas' || m === 'bin' ? [] : q.gen.falsas : c.variantes[q.variante].falsas) { ok(!P.corrige(q, f.t), c.id + ' acepta la falsa ' + f.t + ' en ' + q.enunciado); ok(P.falloEscrito(q, f.t).porque === f.porque || c.generador, c.id + ' porqué de ' + f.t); }
+      if (!c.generador) { const y = P.crear(c, { test: true }); ok(!y.escribe && y.opciones.length === 3, c.id + ' test al saberla: ' + y.enunciado); }
+      if (c.id === 'codigo-colores' && m === 'bandas') ok(!P.corrige(q, [q.bandas[1] + 1, q.bandas[0], q.bandas[2]]), 'bandas mal');
+    }
     if (q.verdad) ok(q.verdad > 0 && Number.isFinite(q.verdad), c.id);
   }
 }
@@ -25,10 +34,15 @@ console.log('intervalos', dias([ev(0)]), dias([ev(0), ev(3)]), dias([ev(0), ev(3
 ok(dias([ev(0, { seguro: false })]) === dias([ev(0, { acierto: false })]), 'duda igual que fallo');
 const s = Repaso.sesion(banco, [ev(0, { formulaBien: true })], new Date(t0), 15); ok(!s.cola.some(c => c.id === id), 'la hecha hoy no repite');
 const nf = x => x.cola.filter(c => c.formula).length;
-ok(s.cola.length === 10 && nf(s) === 3, '3 fórmulas nuevas y 7 de memoria');
-const lec = banco.conceptos.filter(c => c.formula).slice(1, 4).map(c => ({ tipo: 'leccion', motivo: 'nueva', pregunta: c.id, hora: new Date(t0).toISOString() }));
-ok(nf(Repaso.sesion(banco, [ev(0, { formulaBien: true }), ...lec], new Date(t0), 15)) === 3, 'enseñadas hoy: salen sin contar otra vez, y no entran más nuevas');
+ok(s.cola.length === 7 && nf(s) === 1, 'hecha una, quedan 7 nuevas y 1 fórmula: ' + s.cola.length + ' ' + nf(s));
+const z0 = Repaso.sesion(banco, [], new Date(t0), 15); ok(z0.cola.length === 8 && nf(z0) === 2, 'primer día: 8 con 2 fórmulas');
+const TECLAS = 'P Q S U I R X Z L C f n p s ρ η cosφ senφ UL UF R1 R2 Rt d'.split(' ');
+for (const c of banco.conceptos) if (c.formula) ok([c.formula, ...(c.pasos || []).map(x => x[1])].flatMap(f => F.partir(f)).every(t => TECLAS.includes(t) || /^[\d,=×÷+−√²()]$/.test(t)), c.id + ' teclas');
+const pasos = (id, ...l) => P.formulaBien(banco.conceptos.find(c => c.id === id), l.map(x => F.comoEcuacion(F.leer(F.partir(x)))));
+ok(pasos('resistencia-de-un-receptor', 'P = U × I', 'I = U ÷ R') && pasos('joule-intensidad', 'P = U × I', 'U = R × I') && !pasos('joule-intensidad', 'P = U × I', 'I = U × R'), 'caminos por pasos');
+for (const c of banco.conceptos) if (c.pasos) ok(P.formulaBien(c, c.pasos.slice(-1).map(x => F.comoEcuacion(F.leer(F.partir(x[1]))))) , c.id + ' último paso');
+for (const c of banco.conceptos) if (c.ficha) ok(c.fuente.length && c.explicacion.tabla, c.id + ' fuente');
 ok(!e([ev(0), ev(3), ev(10, { ayuda: true })]).sabida, 'con ayuda no cuenta');
-for (const c of banco.conceptos) if (c.formula) { ok(c.nombre && c.simbolos && F.partir(c.formula).filter(t => t in c.vars).every(t => c.simbolos.some(x => x[0] === t)), c.id + ' símbolos'); for (const x of c.casi || []) { const z = F.comoEcuacion(F.leer(F.partir(x.formula)), c.incognita); ok(!P.formulaBien(c, z) && P.casi(c, z), c.id + ' casi'); } }
-ok(!Repaso.sesion(banco, [{ tipo: 'mala', pregunta: id, rev: 1 }], new Date(t0), 15).cola.some(c => c.id === id), 'retirada');
+for (const c of banco.conceptos) if (c.formula) { ok(c.nombre && c.simbolos && F.partir(c.formula).filter(t => t in c.vars).every(t => c.simbolos.some(x => x[0] === t)), c.id + ' símbolos'); for (const x of c.casi || []) { const z = F.comoEcuacion(F.leer(F.partir(x.formula)), c.incognita); ok(!P.formulaBien(c, [z]) && P.casi(c, z), c.id + ' casi'); } }
+ok(!Repaso.sesion(banco, [{ tipo: 'mala', pregunta: id, rev: 1, hora: '2027' }], new Date(t0), 15).cola.some(c => c.id === id), 'retirada');
 console.log(mal ? mal + ' fallos' : 'todo bien'); process.exit(mal ? 1 : 0);

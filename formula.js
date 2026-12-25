@@ -93,8 +93,9 @@
 
   // Sin «=», se entiende «incógnita = lo escrito», salvo que la incógnita ya aparezca.
   function comoEcuacion(n, inc) {
+    if (!inc) { if (n.t === '=') return n; throw new Error('Falta el «=»'); }
     if (n.t === '=') {
-      if (!variables(n).has(inc)) throw new Error('En la fórmula no aparece ' + inc + ', que es lo que te piden');
+      if (!variables(n).has(inc)) throw new Error('No aparece ' + inc + ', que es lo que te piden. Añade otro paso');
       return n;
     }
     if (variables(n).has(inc)) throw new Error('Falta el «=»');
@@ -127,6 +128,47 @@
     return null;
   }
 
+  // Varias relaciones a la vez: se resuelve primero la que solo tiene una letra sin valor.
+  // Si ninguna queda así, se prueba un valor de la incógnita hasta que todas cuadren.
+  function propagar(ecs, d) {
+    const pend = ecs.slice(), sobra = [];
+    for (let avanza = true; avanza;) {
+      avanza = false;
+      for (let i = 0; i < pend.length; i++) {
+        const faltan = [...variables(pend[i])].filter(v => !(v in d));
+        if (faltan.length > 1) continue;
+        const [ec] = pend.splice(i--, 1);
+        if (faltan.length) { const x = resolver(ec, faltan[0], d); if (x === null) return null; d[faltan[0]] = x; }
+        else sobra.push(ec);
+        avanza = true;
+      }
+    }
+    return { d, sobra, pend };
+  }
+  function resolverSistema(ecs, inc, datos) {
+    const directo = propagar(ecs, { ...datos });
+    if (!directo) return null;
+    if (inc in directo.d) return directo.d[inc];
+    const dif = x => {
+      const r = propagar(ecs, { ...directo.d, [inc]: x });
+      if (!r || !r.sobra.length || r.pend.length) return NaN;
+      const [a, b] = lados(r.sobra[r.sobra.length - 1], r.d);
+      return (a - b) / (Math.abs(a) + Math.abs(b));
+    };
+    let x0, f0 = NaN;
+    for (let e = -6; e <= 9; e += 0.1) {
+      const x1 = 10 ** e, f1 = dif(x1);
+      if (f1 === 0) return x1;
+      if (Math.sign(f0) * Math.sign(f1) === -1) {
+        let a = x0, b = x1;
+        for (let k = 0; k < 60; k++) { const m = (a + b) / 2; if (Math.sign(dif(m)) === Math.sign(f0)) a = m; else b = m; }
+        if (Math.abs(dif((a + b) / 2)) < 1e-6) return (a + b) / 2;
+      }
+      x0 = x1; f0 = f1;
+    }
+    return null;
+  }
+
   // Equivalente si se cumple con datos al azar cuando la incógnita vale lo que debe,
   // y deja de cumplirse cuando no. Admite √3 escrito como 1,73.
   function equivalente(ec, inc, azar, verdad) {
@@ -149,6 +191,7 @@
         case 'num': return e('mn', x.s);
         case 'var':
           if (x.v === 'cosφ') return e('mrow', e('mi', 'cos'), e('mi', 'φ'));
+          if (x.v === 'senφ') return e('mrow', e('mi', 'sen'), e('mi', 'φ'));
           return x.v.length === 2 ? e('msub', e('mi', x.v[0]), e('mi', x.v[1])) : e('mi', x.v);
         case 'par': return e('mrow', e('mo', '('), d(x.a), e('mo', ')'));
         case 'neg': return e('mrow', e('mo', '−'), d(x.a));
@@ -164,5 +207,5 @@
     return m;
   }
 
-  g.Formula = { partir, leer, valor, variables, comoEcuacion, resolver, equivalente, dibujar };
+  g.Formula = { partir, leer, valor, variables, comoEcuacion, resolver, resolverSistema, propagar, lados, equivalente, dibujar };
 })(globalThis);

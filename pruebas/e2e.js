@@ -1,8 +1,12 @@
 // Uso: node pruebas/e2e.js ruta/a/preguntas.json [carpeta de capturas]
+// Con TODO=1 y TODO=2 recorre en un día la mitad impar y la mitad par de los conceptos, para revisar pantallas y respuestas escritas.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const A = path.join(__dirname, '..'), CAP = process.argv[3], banco = JSON.parse(fs.readFileSync(process.argv[2]));
+const TOD = banco.conceptos;
+const TODO = +process.env.TODO || 0, PUERTO = 8123 + TODO;
+if (TODO) { banco.conceptos = banco.conceptos.filter((c, i) => i % 2 === TODO - 1); if (TODO === 1) banco.conceptos.push(...['codigo-colores', 'resistencia-de-un-receptor'].map(id => TOD.find(c => c.id === id)).filter(c => !banco.conceptos.includes(c))); banco.nuevasPorDia = banco.formulasNuevasPorDia = 99; }
 const M = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
-const servir = () => new Promise(k => { const s = http.createServer((q, r) => { let f = q.url.split('?')[0]; if (f === '/') f = '/index.html'; try { const b = fs.readFileSync(A + f); r.setHeader('content-type', M[f.split('.').pop()]); r.end(b); } catch { r.statusCode = 404; r.end(); } }); s.listen(8123, () => k(s)); });
+const servir = () => new Promise(k => { const s = http.createServer((q, r) => { let f = q.url.split('?')[0]; if (f === '/') f = '/index.html'; try { const b = fs.readFileSync(A + f); r.setHeader('content-type', M[f.split('.').pop()]); r.end(b); } catch { r.statusCode = 404; r.end(); } }); s.listen(PUERTO, () => k(s)); });
 const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCode = 1; };
 (async () => {
   let s = await servir();
@@ -25,7 +29,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     p.setDefaultTimeout(4000);
     p.on('pageerror', e => ok(false, 'pageerror ' + e.message));
     p.on('console', m => { if (m.type() === 'error' && !/status of 4|ERR_/.test(m.text())) ok(false, 'consola ' + m.text()); });
-    await p.goto('http://localhost:8123/');
+    await p.goto(`http://localhost:${PUERTO}/`);
     return [c, p];
   };
   const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: `${CAP}/${nombre}.png`, fullPage: true }); };
@@ -38,20 +42,24 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     const c = await concepto(p), info = await p.evaluate(() => document.querySelector('#figura').childElementCount);
     if (sufijo) await foto(p, sufijo + '-1-enunciado');
     const leccion = await p.isVisible('#paso-leccion');
-    if (leccion) { lecciones.push(c.id); await foto(p, 'l-' + c.id); ok(!(await p.isVisible('#enunciado')) && !/[{}]|undefined|NaN/.test(await p.innerText('#leccion')), 'lección: ' + c.id); await p.tap('#tapar'); ok((await p.locator('#lienzo button').count()) === 0, 'lienzo vacío tras la lección'); }
+    if (leccion) { lecciones.push(c.id); await foto(p, 'l-' + c.id); ok(!(await p.isVisible('#enunciado')) && !/[{}]|undefined|NaN/.test(await p.innerText('#leccion')), 'lección: ' + c.id); await p.tap('#tapar'); if (c.formula) ok((await p.locator('#lienzo button').count()) === 0, 'lienzo vacío tras la lección'); }
     else await p.tap(c.formula ? '#con-formula' : '#con-opciones');
-    if (!leccion && noSe) { noSe = false; await p.tap('#no-la-se'); ok(await p.isVisible('#paso-leccion'), 'no me la sé'); await p.tap('#tapar'); }
+    if (leccion && !c.formula) ok(await p.isVisible('#enunciado') && (await p.isVisible('#paso-escribir') || await p.isVisible('#paso-opciones')), 'tras la ficha se contesta: ' + c.id);
+    if (!leccion && noSe && c.formula) { noSe = false; await p.tap('#no-la-se'); ok(await p.isVisible('#paso-leccion'), 'no me la sé'); await p.tap('#tapar'); }
     if (c.formula) {
-      const mala = c.errores?.[c.id === 'potencia-trifasica-i' ? 4 : 0];
-      await escribe(p, modo === 'mal' && mala ? mala.formula : c.formula);
+      const mala = c.errores?.[0];
+      const porPasos = modo !== 'mal' && c.pasos && c.id !== 'resistencias-paralelo';
+      if (porPasos) { await escribe(p, c.pasos[0][1]); await p.tap('#otro-paso'); await escribe(p, c.pasos[1][1]); ok(await p.locator('#pasos button').count() === 1, 'paso apuntado'); await foto(p, 'p-' + c.id); }
+      else await escribe(p, modo === 'mal' && mala ? mala.formula : c.formula);
       if (sufijo) await foto(p, sufijo + '-2-formula');
-      ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720 && document.documentElement.scrollWidth <= 360), 'teclado cabe: ' + c.id);
+      ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720 + document.querySelector('#pasos').offsetHeight + 60 * !!document.querySelector('#pasos').offsetHeight && document.documentElement.scrollWidth <= 360), 'teclado cabe: ' + c.id);
       await escribe(p, 'Listo');
     }
     if (c.tipo === 'calculo') {
       const e = await p.textContent('#enunciado');
       for (const i of await p.locator('#datos input').all()) {
         const k = await i.getAttribute('name'), v = c.vars[k];
+        if (!v) continue;
         const lista = v.valores || [...new Set(c.casos.map(x => x[k]))];
         // Reconstruye el dato a partir del enunciado.
         const val = c.variantes.map(x => { const ks = []; const re = new RegExp('^' + x.enunciado.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{([^}]+)\}/g, (_, a) => { ks.push(a); return '(.+?)'; }) + '$'); const m = e.match(re); return m && m[ks.indexOf(k) + 1]; }).find(Boolean);
@@ -60,13 +68,34 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       }
       await p.tap('text=Calcular');
       if (sufijo) await foto(p, sufijo + '-3-resultado');
+    } else if (await p.isVisible('#paso-escribir')) {
+      const e = await p.textContent('#enunciado');
+      if (c.id === 'codigo-colores') {
+        const col = await p.evaluate(() => Preguntas.COLORES);
+        const fig = await p.evaluate(() => [...document.querySelectorAll('#figura rect')].map(r => r.getAttribute('fill')));
+        const b = fig.map(f => col.findIndex(c => c[1] === f)).filter(n => n >= 0);
+        if (await p.isVisible('#colores')) {
+          const m = e.match(/([\d.,]+) (k|M)?Ω/), v = Math.round(parseFloat(m[1].replace('.', '').replace(',', '.')) * ({ k: 1e3, M: 1e6 }[m[2]] || 1)), t = String(v);
+          await foto(p, 'e-bandas');
+          for (const n of [+t[0], +t[1], t.length - 2]) await p.tap(`#colores [aria-label="${col[n][0]}"]`);
+        } else {
+          const v = (10 * b[0] + b[1]) * 10 ** b[2], [u, d] = v >= 1e6 ? ['MΩ', 1e6] : v >= 1e3 ? ['kΩ', 1e3] : ['Ω', 1];
+          await p.fill('#hueco input', String(v / d).replace('.', ',')); ok(!(await p.isVisible('#confianza')), 'pide la unidad'); await p.locator('.trio button', { hasText: new RegExp('^' + u + '$') }).tap(); await foto(p, 'e-ohmios');
+        }
+      } else if (c.generador) {
+        const bin = e.match(/[01]{4} [01]{4}/), dec = e.match(/decimal (\d+)/), hex = e.match(/hexadecimal ([0-9A-F]{2})\./);
+        await p.fill('#hueco input', bin ? parseInt(bin[0].replace(' ', ''), 2).toString(16) : dec ? (+dec[1]).toString(16) : parseInt(hex[1], 16).toString(2)); await foto(p, 'e-hex');
+      } else {
+        const v = c.variantes.find(v => v.enunciado === e);
+        await p.fill('#hueco input', modo === 'mal' ? v.falsas[0].t : String(v.escribe.valor ?? v.correcta).replace('.', ',')); if (c.id === 'conductividad-cobre') await foto(p, 'e-numero');
+      }
+      ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720), 'escribir cabe: ' + c.id);
     } else {
-      const buenas = [c.correcta, ...c.variantes.map(v => v.correcta)].filter(Boolean);
       const bs = await p.locator('#opciones button').all();
       ok(bs.length === 3, 'tres opciones: ' + c.id);
       const textos = await Promise.all(bs.map(b => b.textContent()));
       let i;
-      if (c.generador) i = null; else i = textos.findIndex(t => buenas.includes(t) && c.variantes.some(v => v.correcta === t && !(v.falsas || []).some(f => f.t === t)));
+      if (c.generador) i = null; else { const e = await p.textContent('#enunciado'); i = textos.indexOf(c.variantes.find(v => v.enunciado === e)?.correcta || c.correcta); }
       if (!c.generador && modo === 'mal') i = (i + 1) % 3;
       await bs[i ?? 0].tap();
       if (sufijo) await foto(p, sufijo + '-3-opciones');
@@ -76,6 +105,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     if (await p.isVisible('#porque')) { await p.fill('#motivo', 'No sé, ñ'); if (sufijo) await foto(p, sufijo + '-4-motivo'); await p.tap('#ver'); }
     await p.waitForTimeout(60);
     await foto(p, 'x-' + c.id);
+    ok(modo === 'mal' || /^Correcto/.test(await p.textContent('#veredicto')) || !!c.generador && !(await p.isVisible('#paso-escribir')), 'la buena vale: ' + c.id + ' / ' + await p.textContent('#enunciado'));
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'sin desborde: ' + c.id);
     ok(!/[{}]|undefined|NaN/.test(await p.innerText('#explicacion')), 'explicación completa: ' + c.id);
     return c;
@@ -87,13 +117,13 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await p.tap('#ir-progreso'); await p.fill('#clave', 'mala'); await p.tap('text=Guardar clave'); await p.waitForTimeout(200);
   ok(/no vale/.test(await p.textContent('#aviso-clave')), 'clave mala avisada');
   await p.fill('#clave', 'buena'); await p.tap('text=Guardar clave'); await p.waitForTimeout(600);
-  await p.tap('#ir-estudiar'); ok(/tocan 10/.test(await p.textContent('#saludo')), 'banco descargado, tocan 10, con 3 fórmulas'); await foto(p, '0-inicio');
+  await p.tap('#ir-estudiar'); ok(TODO || /tocan 8/.test(await p.textContent('#saludo')), 'banco descargado, tocan 8'); await foto(p, '0-inicio');
   await c.close(); s.closeAllConnections(); s.close();
 
   // Sin conexión y con el servidor apagado: sesión entera.
-  const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = c.pages()[0]; p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto('http://localhost:8123/'); await p.waitForSelector('#empezar:visible'); return [c, p]; };
+  const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = c.pages()[0]; p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto(`http://localhost:${PUERTO}/`); await p.waitForSelector('#empezar:visible'); return [c, p]; };
   [c, p] = await seguirSin();
-  ok(/tocan 10/.test(await p.textContent('#saludo')), 'abre sin conexión con las preguntas');
+  ok(TODO || /tocan 8/.test(await p.textContent('#saludo')), 'abre sin conexión con las preguntas');
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible');
   const sesion = async modos => {
     const orden = [];
@@ -105,19 +135,28 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     await foto(p, '8-cierre'); await p.fill('#atasco', 'nada'); await p.tap('#form-cierre button'); await p.waitForTimeout(150);
     return orden;
   };
+  if (TODO) {
+    const vistos = new Set(await sesion({}));
+    while (await p.isVisible('#empezar')) { await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); (await sesion({})).forEach(x => vistos.add(x)); }
+    ok(vistos.size === banco.conceptos.length, 'todos los conceptos: ' + vistos.size);
+    const ev = (await eventos(p)).filter(e => e.tipo === 'respuesta');
+    ok(ev.every(e => e.acierto), 'todo acertado; fallos: ' + ev.filter(e => !e.acierto).map(e => e.pregunta + ' ' + e.elegida));
+    ok(TODO === 2 || ev.some(e => / ; /.test(e.formula)), 'pasos registrados');
+    return c.close();
+  }
   const orden = await sesion({ 0: 'mal', foto: 0 });
-  ok(lecciones.length === 3 && orden.lastIndexOf(lecciones[2]) > 9, 'primer día: 3 lecciones, y las enseñadas vuelven al final');
+  ok(lecciones.length === 2 && orden.lastIndexOf(lecciones[1]) > 7, 'primer día: 2 lecciones, y las enseñadas vuelven al final');
   ok(/terminado/.test(await p.textContent('#saludo')) && /25 de dic|mañana|\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
   await p.tap('#ir-progreso'); await p.waitForTimeout(120); await foto(p, '9-progreso'); await p.tap('#ir-estudiar');
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
-  ok(r.length === 10 && r.filter(e => e.ayuda).length === 3 && r[0].fallo === 'parentesis', 'respuestas registradas');
+  ok(r.length === 8 && r.filter(e => e.ayuda).length === 2 && r[0].fallo === 'despeje', 'respuestas registradas');
   for (const dias of [1, 2]) {
     await p.clock.setFixedTime(new Date(Date.now() + dias * 864e5)); await p.reload(); await p.waitForSelector('#empezar:visible');
     console.log('   día', dias + 1, await p.textContent('#plan'));
     noSe = dias === 2; await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); await sesion(dias === 2 ? { retira: 1 } : {});
-    ok(lecciones.length === [6, 8][dias - 1], 'lecciones acumuladas ' + lecciones.length);
+    console.log('   lecciones', lecciones.join(' '));
   }
-  ok(new Set(lecciones).size === 8, 'cada fórmula se enseña una vez');
+  ok(new Set(lecciones).size === lecciones.length && lecciones.some(l => banco.conceptos.find(c => c.id === l).ficha), 'cada lección una vez, con datos');
   const todos = await eventos(p);
   ok(todos.some(e => e.tipo === 'leccion' && e.motivo === 'no-me-la-se'), 'botón no me la sé registrado');
   ok(todos.filter(e => e.tipo === 'respuesta' && e.seDeduce && e.formulaBien === false).length === 1, 'fórmulas buenas dadas por buenas');

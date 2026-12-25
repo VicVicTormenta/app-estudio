@@ -7,13 +7,13 @@
   const pintaFormula = s => F.dibujar(F.leer(F.partir(s)));
 
   let banco = null, cola = [], hechas = 0, total = 0, libre = false, marcador;
-  let q, fichas, cursor, ecuacion, puestos, resultado, elegida, inicio, porEnsenar = new Set(), ayuda, revisiones, primeraEleccion, fallo;
+  let q, fichas, cursor, ecs = [], puestos, resultado, elegida, inicio, porEnsenar = new Set(), ayuda, revisiones, primeraEleccion, fallo;
 
   // ---- Dibujos del banco: solo formas y texto ----
   const FORMAS = new Set(['svg', 'g', 'path', 'line', 'circle', 'ellipse', 'rect', 'text']);
   const ATRIB = new Set(['viewBox', 'class', 'd', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'fill', 'stroke', 'text-anchor']);
-  function dibujo(texto) {
-    const raiz = new DOMParser().parseFromString(P.rellena(texto, q.m), 'image/svg+xml').documentElement;
+  function dibujo(texto, m = q.m) {
+    const raiz = new DOMParser().parseFromString(P.rellena(texto, m), 'image/svg+xml').documentElement;
     const copia = n => {
       if (n.nodeType === 3) return document.createTextNode(n.data);
       if (n.nodeType !== 1 || !FORMAS.has(n.localName)) return document.createTextNode('');
@@ -38,7 +38,7 @@
       return;
     }
     const s = Repaso.sesion(banco, await E.eventos(), new Date(), TOPE);
-    const n = s.cola.length, rep = Math.min(s.repasos, TOPE), form = s.cola.filter(c => s.porEnsenar.has(c.id)).length;
+    const n = s.cola.length, rep = Math.min(s.repasos, TOPE), form = s.cola.filter(c => c.formula && s.porEnsenar.has(c.id)).length;
     $('empezar').hidden = !n; $('practicar').hidden = s.porEnsenar.size === s.vivos.length;
     $('practicar').className = n ? 'suave' : 'fuerte';
     $('saludo').textContent = n ? (n === 1 ? 'Hoy toca 1 pregunta' : `Hoy tocan ${n} preguntas`) : 'Hoy ya has terminado';
@@ -49,7 +49,7 @@
   async function empezar(sinContar) {
     const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
     libre = sinContar; porEnsenar = s.porEnsenar;
-    cola = (libre ? P.mezcla(s.vivos.filter(c => !porEnsenar.has(c.id))).slice(0, TOPE) : s.cola).map(c => ({ c, anterior: s.est.get(c.id)?.variante, test: !!s.est.get(c.id)?.sabida }));
+    cola = (libre ? P.mezcla(s.vivos.filter(c => !porEnsenar.has(c.id))).slice(0, TOPE) : s.cola).map(c => ({ c, anterior: s.est.get(c.id)?.variante, evitar: s.est.get(c.id)?.aciertos.map(a => a.variante), test: !!s.est.get(c.id)?.sabida }));
     hechas = 0; total = cola.length;
     marcador = { bien: 0, dudas: 0, aprendiendo: 0, seguroMal: 0, fallos: {} };
     siguiente();
@@ -57,7 +57,7 @@
   $('empezar').addEventListener('click', () => empezar(false));
   $('practicar').addEventListener('click', () => empezar(true));
 
-  const PASOS = ['leccion', 'eleccion', 'formula', 'datos', 'resultado', 'opciones', 'final'];
+  const PASOS = ['leccion', 'eleccion', 'formula', 'datos', 'resultado', 'escribir', 'opciones', 'final'];
   function muestra(s) { for (const x of ['inicio', 'pregunta', 'cierre']) $(x).hidden = x !== s; }
   function paso(p) {
     for (const x of PASOS) $('paso-' + x).hidden = x !== p;
@@ -70,23 +70,32 @@
     const t = cola.shift();
     q = P.crear(t.c, t);
     q.repeticion = !!t.repeticion;
-    fichas = []; cursor = 0; puestos = null; resultado = null; elegida = null; ecuacion = null; revisiones = 0; fallo = null; primeraEleccion = null;
+    fichas = []; cursor = 0; puestos = null; resultado = null; elegida = null; ecs = []; revisiones = 0; fallo = null; primeraEleccion = null;
     inicio = Date.now();
     $('enunciado').textContent = q.enunciado; $('enunciado').hidden = false;
-    $('figura').replaceChildren(...(t.c.figura ? [dibujo(t.c.figura)] : []));
+    $('figura').replaceChildren(...(q.figura ? [dibujo(q.figura)] : []));
     $('pista').textContent = ''; $('motivo').value = ''; $('motivo-mala').value = '';
     $('form-mala').hidden = true;
     $('avance').firstElementChild.style.transform = `scaleX(${hechas / total})`;
     ayuda = false;
     muestra('pregunta');
-    if (q.conFormula && porEnsenar.has(t.c.id)) ensenar('nueva'); else paso('eleccion');
+    if ((q.conFormula || !t.c.formula) && porEnsenar.has(t.c.id)) ensenar('nueva'); else paso('eleccion');
   }
 
-  // ---- Enseñar una fórmula: se muestra entera, se tapa y la escribe él desde cero ----
+  // ---- Enseñar una fórmula o un dato: se muestra, se tapa y lo escribe él desde cero ----
   async function ensenar(motivo) {
     const c = q.c, x = $('leccion');
     ayuda = true; porEnsenar.delete(c.id);
-    $('leccion-titulo').textContent = (motivo === 'nueva' ? 'Fórmula nueva: ' : '') + c.nombre;
+    $('leccion-titulo').textContent = (motivo === 'nueva' ? (c.formula ? 'Fórmula nueva: ' : 'Dato nuevo: ') : '') + c.nombre;
+    $('tapar').textContent = c.formula ? 'Taparla y escribirla yo' : 'Taparlo y contestar';
+    $('enunciado').hidden = $('figura').hidden = true; $('pista').textContent = '';
+    if (!c.formula) {
+      // Con un ejemplo distinto del que va a contestar.
+      const m = c.generador ? P.crear(c).m : q.m, e = c.explicacion;
+      x.replaceChildren(...(e.dibujo ? [dibujo(e.dibujo, m)] : []), crea('p', P.rellena(e.texto, m)), ...(e.piezas && c.generador ? [crea('h2', 'Ejemplo'), piezas(e.piezas, m)] : []), ...(e.tabla ? [tabla(e.tabla, m)] : []));
+      paso('leccion');
+      return registrar('leccion', { pregunta: c.id, motivo, formula: false, libre, repeticion: q.repeticion });
+    }
     const g = crea('div', '', 'grande'); g.append(pintaFormula(c.formula));
     const l = crea('div', '', 'piezas');
     for (const [s, que, u] of c.simbolos) { const d = crea('div'); d.append(crea('b', s), crea('span', que), crea('i', u)); l.append(d); }
@@ -96,15 +105,28 @@
       let o; for (let i = 0; i < 20 && (!o || o.verdad === q.verdad); i++) o = P.crear(c, { anterior: q.variante });
       ej = [crea('p', o.enunciado), ...(c.explicacion.despeje !== c.formula ? [pintaFormula(c.explicacion.despeje)] : []), sustituida(o), crea('p', `${c.incognita} = ${o.correcta}`, 'tuyo')];
     }
-    x.replaceChildren(g, dibujo(c.explicacion.dibujo), l, crea('p', P.rellena(c.explicacion.texto, q.m)), crea('h2', 'Ejemplo'), ...ej);
-    $('enunciado').hidden = true; $('pista').textContent = '';
+    x.replaceChildren(g, ...derivada(c), dibujo(c.explicacion.dibujo), l, crea('p', P.rellena(c.explicacion.texto, q.m)), crea('h2', 'Ejemplo'), ...ej);
     paso('leccion');
-    await registrar('leccion', { pregunta: c.id, motivo, libre, repeticion: q.repeticion });
+    await registrar('leccion', { pregunta: c.id, motivo, formula: true, libre, repeticion: q.repeticion });
   }
   $('no-la-se').addEventListener('click', () => ensenar('no-me-la-se'));
+  $('no-lo-se').addEventListener('click', () => ensenar('no-me-la-se'));
+  // De dónde sale una fórmula, partiendo de las base.
+  const derivada = c => c.pasos ? [crea('p', 'No hace falta memorizarla. Sale de otras, y puedes escribir esos pasos en vez de la fórmula final:'), ...c.pasos.map(([t, f]) => { const d = crea('div', '', 'derivada'); d.append(crea('span', t), pintaFormula(f)); return d; })] : [];
+  function piezas(lista, m) {
+    const l = crea('div', '', 'piezas');
+    for (const [a, b] of lista) { const d = crea('div'); d.append(crea('b', P.rellena(a, m)), crea('span', P.rellena(b, m))); l.append(d); }
+    return l;
+  }
+  function tabla(x, m) {
+    const t = crea('table'), fila = (cs, tag, n) => { const r = crea('tr'); cs.forEach(c => r.append(crea(tag, P.rellena(c, m), n !== undefined && n === x.marca ? 'marca' : ''))); t.append(r); };
+    fila(x.cabeza, 'th'); x.filas.forEach((f, i) => fila(f, 'td', i));
+    return t;
+  }
   $('tapar').addEventListener('click', () => {
-    $('enunciado').hidden = false;
-    fichas = []; cursor = 0;
+    $('enunciado').hidden = $('figura').hidden = false;
+    if (!q.c.formula) return aResponder();
+    ecs = []; fichas = []; cursor = 0;
     teclas(); pintar(); paso('formula');
   });
   const sustituida = o => F.dibujar(F.leer(F.partir(o.c.explicacion.despeje).flatMap(t => t in o.datos ? [...P.cifras(o.datos[t])] : [t])));
@@ -114,25 +136,28 @@
     primeraEleccion = 'formula';
     if (q.c.formula) { teclas(); pintar(); return paso('formula'); }
     $('pista').textContent = 'Esta no sale de una fórmula: hay que saberla.';
-    aOpciones();
+    aResponder();
   });
   $('con-opciones').addEventListener('click', () => {
     primeraEleccion = 'opciones';
-    if (!q.conFormula) return aOpciones();
+    if (!q.conFormula) return aResponder();
     $('pista').textContent = 'Esta sí se deduce. Escribe primero la fórmula.';
     teclas(); pintar(); paso('formula');
   });
+  const aResponder = () => q.escribe ? aEscribir() : aOpciones();
 
   // ---- Lienzo y teclado ----
-  const FIJAS = ['7', '8', '9', '(', ')', '⌫', '4', '5', '6', '×', '÷', '√', '1', '2', '3', '+', '−', 'x²', '0', ',', '=', '◀', '▶', 'Listo'];
+  // El teclado es siempre el mismo, para que las letras no den pistas.
+  const CIFRAS = [...'1234567890'], LETRAS = 'P Q S U I R X Z L C f n p s ρ η cosφ senφ UL UF R1 R2 Rt d'.split(' ');
+  const FIJAS = ['×', '÷', '+', '−', '=', '(', ')', '⌫', '√', 'x²', ',', '◀', '▶', 'Listo'];
+  const UNIDAD = { P: 'W', Q: 'var', S: 'VA', U: 'V', I: 'A', R: 'Ω', X: 'Ω', Z: 'Ω', L: 'H', C: 'F', f: 'Hz', UL: 'V', UF: 'V', R1: 'Ω', R2: 'Ω', Rt: 'Ω' };
   const NOMBRE = { '⌫': 'Borrar', '◀': 'Mover a la izquierda', '▶': 'Mover a la derecha', '√': 'Raíz cuadrada', 'x²': 'Al cuadrado' };
-  let letras = [];
   function teclas() {
-    letras = [...Object.keys(q.c.vars), ...q.c.extra].slice(0, 6).sort((a, b) => a.localeCompare(b, 'es'));
-    $('teclado').replaceChildren(...[...letras, ...FIJAS].map(t => {
-      const b = crea('button', t, letras.includes(t) ? 'v' : t === 'Listo' ? 'listo' : '');
+    if ($('teclado').childElementCount) return;
+    $('teclado').replaceChildren(...[...CIFRAS, ...LETRAS, ...FIJAS].map(t => {
+      const b = crea('button', t, LETRAS.includes(t) ? 'v' : CIFRAS.includes(t) ? 'n' : t === 'Listo' ? 'listo' : '');
       b.type = 'button';
-      if (t === 'cosφ') b.classList.add('largo');
+      if (t.length > 2 && LETRAS.includes(t)) b.classList.add('largo');
       if (NOMBRE[t]) b.setAttribute('aria-label', NOMBRE[t]);
       b.addEventListener('click', () => pulsar(t));
       return b;
@@ -149,11 +174,17 @@
   addEventListener('keydown', e => {
     if ($('paso-formula').hidden || $('pregunta').hidden || $('estudiar').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.tagName === 'BUTTON' && e.key === 'Enter') return;
-    const t = { Backspace: '⌫', ArrowLeft: '◀', ArrowRight: '▶', Enter: 'Listo', '*': '×', '/': '÷', '-': '−', '.': ',', '^': 'x²', c: 'cosφ' }[e.key]
-      || letras.find(l => l === e.key) || letras.find(l => l.toLowerCase() === e.key.toLowerCase()) || e.key;
-    if (FIJAS.includes(t) || letras.includes(t)) { e.preventDefault(); pulsar(t); }
+    const t = { Backspace: '⌫', ArrowLeft: '◀', ArrowRight: '▶', Enter: 'Listo', '*': '×', '/': '÷', '-': '−', '.': ',', '^': 'x²' }[e.key]
+      || LETRAS.find(l => l === e.key) || LETRAS.find(l => l.toLowerCase() === e.key.toLowerCase()) || e.key;
+    if (FIJAS.includes(t) || CIFRAS.includes(t) || LETRAS.includes(t)) { e.preventDefault(); pulsar(t); }
   });
   function pintar() {
+    $('pasos').replaceChildren(...ecs.map((e, i) => {
+      const b = crea('button');
+      b.type = 'button'; b.append(F.dibujar(e.ec), crea('span', '✕')); b.setAttribute('aria-label', `Quitar el paso ${i + 1}`);
+      b.addEventListener('click', () => { ecs.splice(i, 1); pintar(); });
+      return b;
+    }));
     const l = $('lienzo');
     l.replaceChildren();
     fichas.forEach((t, i) => {
@@ -169,19 +200,39 @@
     try { $('lectura').append(F.dibujar(F.leer(fichas))); } catch { /* a medio escribir */ }
   }
   function trasFormula() {
-    try { ecuacion = F.comoEcuacion(F.leer(fichas), q.c.incognita); }
-    catch (e) { $('aviso').textContent = e.message; return; }
+    const inc = q.c.incognita;
+    try {
+      if (!ecs.length) ecs = [{ s: fichas.join(' '), ec: F.comoEcuacion(F.leer(fichas), inc) }];
+      else {
+        const todas = fichas.length ? [...ecs, { s: fichas.join(' '), ec: F.comoEcuacion(F.leer(fichas)) }] : ecs;
+        if (!todas.some(e => F.variables(e.ec).has(inc))) throw new Error(`No aparece ${inc}, que es lo que te piden. Añade otro paso`);
+        ecs = todas;
+      }
+    } catch (e) { $('aviso').textContent = e.message; return; }
     $('pista').textContent = '';
     if (q.c.tipo === 'calculo') aDatos(); else aOpciones();
   }
 
+  $('otro-paso').addEventListener('click', () => {
+    try { ecs.push({ s: fichas.join(' '), ec: F.comoEcuacion(F.leer(fichas)) }); }
+    catch (e) { $('aviso').textContent = e.message; return; }
+    fichas = []; cursor = 0; pintar();
+  });
+  // Al volver al lienzo, el último paso queda otra vez para editar.
+  function aFormula() {
+    const u = ecs.pop();
+    fichas = u ? u.s.split(' ') : []; cursor = fichas.length;
+    pintar(); paso('formula');
+  }
+
   // ---- Datos y resultado ----
   function aDatos() {
-    $('tu-formula').replaceChildren(F.dibujar(ecuacion));
+    $('tu-formula').replaceChildren(...ecs.map(e => F.dibujar(e.ec)));
+    $('vacios').hidden = ecs.length < 2;
     const f = $('datos');
     f.replaceChildren();
-    for (const v of F.variables(ecuacion)) if (v !== q.c.incognita) {
-      const l = crea('label', v), i = crea('input'), u = crea('span', q.c.vars[v]?.unidad === 'pares' ? '' : q.c.vars[v]?.unidad || '');
+    for (const v of new Set(ecs.flatMap(e => [...F.variables(e.ec)]))) if (v !== q.c.incognita) {
+      const l = crea('label', v), i = crea('input'), u = crea('span', q.c.vars[v]?.unidad === 'pares' ? '' : q.c.vars[v]?.unidad || UNIDAD[v] || '');
       i.name = v; i.inputMode = 'decimal'; i.autocomplete = 'off';
       if (puestos && v in puestos) i.value = P.cifras(puestos[v]);
       l.append(i, u); f.append(l);
@@ -190,31 +241,76 @@
     paso('datos');
     f.querySelector('input')?.focus();
   }
-  function aNumero(s) {
-    s = s.trim().replace(/\s/g, '');
-    if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '');
-    s = s.replace(',', '.');
-    return /^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
-  }
-  $('volver').addEventListener('click', () => paso('formula'));
-  $('revisar').addEventListener('click', () => { revisiones++; paso('formula'); });
+  $('volver').addEventListener('click', aFormula);
+  $('revisar').addEventListener('click', () => { revisiones++; aFormula(); });
   $('datos').addEventListener('submit', ev => {
     ev.preventDefault();
     const v = {};
     for (const i of $('datos').querySelectorAll('input')) {
-      v[i.name] = aNumero(i.value);
+      if (ecs.length > 1 && !i.value.trim()) continue;
+      v[i.name] = P.numero(i.value);
       if (Number.isNaN(v[i.name])) { $('aviso-datos').textContent = 'Falta el valor de ' + i.name; i.focus(); return; }
     }
+    const r = ecs.length > 1 ? F.resolverSistema(ecs.map(e => e.ec), q.c.incognita, v) : F.resolver(ecs[0].ec, q.c.incognita, v);
+    if (r === null && ecs.length > 1) { $('aviso-datos').textContent = `Con esto no se puede sacar ${q.c.incognita}. Rellena algún dato más o añade otro paso.`; return; }
     document.activeElement?.blur();
-    puestos = v;
-    resultado = F.resolver(ecuacion, q.c.incognita, puestos);
+    puestos = v; resultado = r;
     $('resultado').textContent = resultado === null ? 'No sale ningún valor' : `${q.c.incognita} = ${P.conUnidad(resultado, q.unidad)}`;
     paso('resultado');
   });
 
+  // ---- Respuesta escrita: sin opciones no se puede sacar por descarte ----
+  function aEscribir() {
+    const e = q.escribe, h = $('hueco');
+    elegida = null; h.disabled = false; $('no-lo-se').hidden = ayuda;
+    const lista = () => { $('confianza').hidden = !(elegida && elegida.length); };
+    const boton = (t, clase, f) => { const b = crea('button', t, clase); b.type = 'button'; b.addEventListener('click', () => f(b)); return b; };
+    if (e.modo === 'bandas') {
+      const puestas = [null, null, null]; let i = 0;
+      const cuerpo = crea('div'), colores = crea('div'); cuerpo.id = 'cuerpo'; colores.id = 'colores';
+      const pinta = () => [...cuerpo.children].forEach((b, k) => {
+        b.style.background = puestas[k] === null ? '' : P.COLORES[puestas[k]][1];
+        b.className = puestas[k] === null ? '' : 'puesta'; b.setAttribute('aria-pressed', k === i);
+        b.setAttribute('aria-label', `Banda ${k + 1}: ${puestas[k] === null ? 'vacía' : P.COLORES[puestas[k]][0]}`);
+      });
+      cuerpo.append(...[0, 1, 2].map(k => boton('', '', () => { i = k; pinta(); })));
+      // Por orden alfabético: en el orden del código se podrían contar.
+      colores.append(...P.COLORES.map((c, n) => [...c, n]).sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([nombre, tono, n]) => {
+        const b = boton('', '', () => {
+          puestas[i] = n;
+          const hueco = puestas.indexOf(null); i = hueco < 0 ? Math.min(i + 1, 2) : hueco;
+          elegida = hueco < 0 ? [...puestas] : null;
+          pinta(); lista();
+        });
+        b.style.background = tono; b.setAttribute('aria-label', nombre); return b;
+      }));
+      h.replaceChildren(cuerpo, colores); pinta();
+      return paso('escribir');
+    }
+    const i = crea('input'), fila = crea('div', '', 'medida');
+    i.autocomplete = 'off'; i.setAttribute('autocapitalize', e.modo === 'hex' ? 'characters' : 'none'); i.spellcheck = false;
+    i.inputMode = e.modo === 'bin' ? 'numeric' : e.modo === 'numero' || e.modo === 'ohmios' ? 'decimal' : 'text';
+    i.setAttribute('aria-label', 'Tu respuesta');
+    let sufijo = e.modo === 'ohmios' ? null : '';
+    const lee = () => { const t = i.value.trim(); elegida = t && /[\p{L}\d+]/u.test(t) && (sufijo !== null || /[kKM]/.test(t)) ? t + (/[kKM]/.test(t) && sufijo !== '' ? '' : sufijo) : null; lista(); };
+    i.addEventListener('input', lee);
+    i.addEventListener('keydown', ev => { if (ev.key === 'Enter') i.blur(); });
+    if (e.modo === 'numero') fila.append(boton('±', 'suave', () => { i.value = /^[-−]/.test(i.value) ? i.value.slice(1) : '−' + i.value; lee(); }));
+    fila.append(i);
+    if (e.unidad) fila.append(crea('span', e.unidad));
+    h.replaceChildren(fila);
+    if (e.modo === 'ohmios') {
+      const t = crea('div', '', 'trio');
+      t.append(...[['Ω', ''], ['kΩ', 'k'], ['MΩ', 'M']].map(([u, x]) => boton(u, 'suave', b => { sufijo = x; for (const y of t.children) y.setAttribute('aria-pressed', y === b); lee(); })));
+      h.append(t);
+    }
+    paso('escribir');
+    i.focus({ preventScroll: true });
+  }
+
   // ---- Opciones ----
   function aOpciones() {
-    $('mi-formula').replaceChildren(...(ecuacion ? [F.dibujar(ecuacion)] : []));
+    $('mi-formula').replaceChildren(...ecs.map(e => F.dibujar(e.ec)));
     $('opciones').replaceChildren(...q.opciones.map(o => {
       const b = crea('button', o.t);
       b.type = 'button'; b.setAttribute('aria-pressed', 'false');
@@ -233,15 +329,20 @@
   $('dudo').addEventListener('click', () => responder(false));
   async function responder(seguro) {
     if (!$('paso-final').hidden) return;
-    const conFormula = !!ecuacion;
-    const formulaBien = conFormula ? P.formulaBien(q.c, ecuacion) : null;
+    const conFormula = !!ecs.length, escrita = !puestos && !!q.escribe;
+    const formulaBien = conFormula ? P.formulaBien(q.c, ecs.map(e => e.ec)) : null;
     let acierto;
     if (puestos) {
       acierto = formulaBien && resultado !== null && Math.abs(resultado / q.verdad - 1) < 0.01;
       if (!acierto) fallo = P.fallo(q, formulaBien, resultado, puestos);
+    } else if (escrita) {
+      document.activeElement?.blur();
+      acierto = P.corrige(q, elegida);
+      if (!acierto) fallo = P.falloEscrito(q, elegida);
+      $('hueco').disabled = true; $('no-lo-se').hidden = true; $('pista').textContent = '';
     } else {
       acierto = !!elegida.ok && formulaBien !== false;
-      const casi = formulaBien === false && P.casi(q.c, ecuacion);
+      const casi = formulaBien === false && ecs.length === 1 && P.casi(q.c, ecs[0].ec);
       if (casi) fallo = { tipo: 'formula', porque: casi.texto };
       else if (!elegida.ok) fallo = { tipo: elegida.tipo, porque: elegida.porque };
       else if (!acierto) fallo = { tipo: 'formula', porque: 'Has elegido bien, pero la fórmula que has escrito no es la correcta.' };
@@ -271,29 +372,22 @@
       if (!acierto || ayuda) cola.push({ c: q.c, anterior: q.variante, repeticion: true });
     }
     await registrar('respuesta', {
-      pregunta: q.c.id, rev: q.c.rev, modo: puestos ? 'formula' : conFormula ? 'formula+opciones' : 'opciones', variante: q.variante, enunciado: q.enunciado,
-      primeraEleccion: q.c.formula && !q.conFormula ? null : primeraEleccion, seDeduce: !!q.c.formula, formula: conFormula ? fichas.join(' ') : null, formulaBien, puestos, resultado,
-      opciones: puestos ? null : q.opciones.map(o => o.t), elegida: puestos ? null : elegida.t, correcta: q.correcta,
+      pregunta: q.c.id, rev: q.c.rev, modo: puestos ? 'formula' : escrita ? 'escrita' : conFormula ? 'formula+opciones' : 'opciones', variante: q.variante, enunciado: q.enunciado,
+      primeraEleccion: q.c.formula && !q.conFormula ? null : primeraEleccion, seDeduce: !!q.c.formula, formula: conFormula ? ecs.map(e => e.s).join(' ; ') : null, formulaBien, puestos, resultado,
+      opciones: puestos || escrita ? null : q.opciones.map(o => o.t), elegida: puestos ? null : escrita ? (Array.isArray(elegida) ? elegida.map(i => P.COLORES[i][0]).join(', ') : elegida) : elegida.t, correcta: q.correcta,
       acierto, seguro, fallo: fallo?.tipo ?? null, ayuda, revisiones, segundos: Math.round((Date.now() - inicio) / 1000), libre, repeticion: q.repeticion
     });
   }
   function explicar() {
     const x = $('explicacion'), e = q.c.explicacion;
     x.replaceChildren();
-    if (fallo) x.append(crea('p', fallo.porque, 'tuyo'));
+    if (q.escribe) x.append(crea('p', `Respuesta: ${q.correcta}`, 'tuyo'));
+    if (fallo?.porque) x.append(crea('p', fallo.porque, 'tuyo'));
     if (e.dibujo) x.append(dibujo(e.dibujo));
     x.append(crea('p', P.rellena(e.texto, q.m)));
-    if (q.c.formula) x.append(pintaFormula(q.c.formula));
-    if (e.piezas) {
-      const l = crea('div', '', 'piezas');
-      for (const [a, b] of e.piezas) { const d = crea('div'); d.append(crea('b', P.rellena(a, q.m)), crea('span', P.rellena(b, q.m))); l.append(d); }
-      x.append(l);
-    }
-    if (e.tabla) {
-      const t = crea('table'), fila = (cs, tag, n) => { const r = crea('tr'); cs.forEach(c => r.append(crea(tag, P.rellena(c, q.m), n === e.tabla.marca ? 'marca' : ''))); t.append(r); };
-      fila(e.tabla.cabeza, 'th'); e.tabla.filas.forEach((f, i) => fila(f, 'td', i));
-      x.append(t);
-    }
+    if (q.c.formula) x.append(...derivada(q.c), pintaFormula(q.c.formula));
+    if (e.piezas) x.append(piezas(e.piezas, q.m));
+    if (e.tabla) x.append(tabla(e.tabla, q.m));
     if (e.despeje) {
       if (e.despeje !== q.c.formula) x.append(pintaFormula(e.despeje));
       x.append(sustituida(q));
@@ -330,7 +424,7 @@
     $('cierre-titulo').textContent = libre ? 'Práctica terminada' : 'Sesión terminada';
     $('cierre-datos').replaceChildren(
       fila('Sabidas', `${marcador.bien} de ${hechas}`),
-      ...(marcador.aprendiendo ? [fila('Fórmulas que estás aprendiendo', marcador.aprendiendo, 'No cuentan como fallo.')] : []),
+      ...(marcador.aprendiendo ? [fila('Que estás aprendiendo', marcador.aprendiendo, 'No cuentan como fallo.')] : []),
       fila('Acertadas con dudas', marcador.dudas),
       fila('Falladas estando seguro', marcador.seguroMal, 'Son las más peligrosas en el examen.'),
       ...(Object.keys(marcador.fallos).length ? [fila('Fallos: ' + mayor(marcador.fallos), '')] : []));
@@ -395,7 +489,7 @@
     const pct = (a, b) => b.length ? num(100 * a.length / b.length, 0) + ' %' : '–';
     $('metricas').replaceChildren(
       fila('Te las sabes', `${[...est.values()].filter(s => s.sabida).length} de ${banco ? banco.conceptos.length : 0}`, 'Seguro y bien tres días distintos.'),
-      ...(banco ? [fila('Fórmulas vistas', `${banco.conceptos.filter(c => c.formula).length - Repaso.sinPresentar(banco.conceptos, ev).size} de ${banco.conceptos.filter(c => c.formula).length}`)] : []),
+      ...(banco ? [fila('Fórmulas vistas', `${banco.conceptos.filter(c => c.formula).length - Repaso.sinPresentar(banco.conceptos.filter(c => c.formula), ev).size} de ${banco.conceptos.filter(c => c.formula).length}`)] : []),
       fila('Aciertos', pct(r.filter(e => e.acierto), r)),
       fila('Fallos estando seguro', pct(seg.filter(e => !e.acierto), seg)),
       fila('Aciertas si se deduce o es de memoria', pct(elegidas.filter(e => (e.primeraEleccion === 'formula') === e.seDeduce), elegidas)),

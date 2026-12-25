@@ -12,11 +12,12 @@
   const ohmios = v => v >= 1e6 ? num(v / 1e6) + ' MΩ' : v >= 1000 ? num(v / 1000) + ' kΩ' : num(v) + ' Ω';
   const GENERADORES = {
     colores() {
-      const [a, b] = elige([[1, 0], [1, 5], [2, 2], [3, 3], [4, 7], [5, 6], [6, 8], [8, 2]]), z = elige([1, 2, 3, 4]);
+      const [a, b] = elige([[1, 0], [1, 2], [1, 5], [1, 8], [2, 2], [2, 7], [3, 3], [3, 9], [4, 7], [5, 6], [6, 8], [8, 2]]), z = elige([0, 1, 2, 3, 4, 5]);
       const v = (10 * a + b) * 10 ** z;
       return {
         m: { a: COLORES[a][0], b: COLORES[b][0], z: COLORES[z][0], ha: COLORES[a][1], hb: COLORES[b][1], hz: COLORES[z][1], na: a, nb: b, nz: z, v: ohmios(v) },
-        correcta: ohmios(v),
+        valor: v, bandas: [a, b, z],
+        correcta: ohmios(v), ohmios: ohmios(v),
         falsas: [
           { t: ohmios(v / 10), tipo: 'multiplicador', porque: 'Has puesto un cero de menos.' },
           { t: ohmios(v * 10), tipo: 'multiplicador', porque: 'Has puesto un cero de más.' },
@@ -29,7 +30,7 @@
       const al = bin.slice(0, 4), ba = bin.slice(4);
       return {
         m: { bin: al + ' ' + ba, hex, n, al, ba, xa: hex[0], xb: hex[1], da: D(al), db: D(ba) },
-        correcta: hex,
+        correcta: hex, hex, bin: al + ' ' + ba,
         falsas: [
           { t: hex[1] + hex[0], tipo: 'orden', porque: 'Has cambiado el orden de los dos grupos.' },
           { t: ((n + 16) % 256).toString(16).toUpperCase().padStart(2, '0'), tipo: 'conversion', porque: 'El grupo de la izquierda está mal pasado.' },
@@ -38,9 +39,9 @@
     }
   };
 
-  function crear(c, { anterior, test } = {}) {
-    const libres = c.variantes.map((_, i) => i).filter(i => i !== anterior || c.variantes.length === 1);
-    const variante = elige(libres), v = c.variantes[variante];
+  function crear(c, { anterior, evitar, test } = {}) {
+    const todas = c.variantes.map((_, i) => i), otras = todas.filter(i => i !== anterior), nuevas = otras.filter(i => !(evitar || []).includes(i));
+    const variante = elige(nuevas.length ? nuevas : otras.length ? otras : todas), v = c.variantes[variante];
     const q = { c, variante, datos: {}, mostrados: {}, m: {}, conFormula: !!c.formula && !test };
 
     if (c.vars) {
@@ -53,7 +54,11 @@
       }
     }
     let falsas = v.falsas || c.falsas || [], correcta = v.correcta || c.correcta;
-    if (c.generador) { const r = GENERADORES[c.generador](); Object.assign(q.m, r.m); correcta = r.correcta; falsas = r.falsas; }
+    if (c.generador) { const r = GENERADORES[c.generador](); Object.assign(q.m, r.m); q.gen = r; correcta = v.modo ? r[v.modo] || r.correcta : r.correcta; falsas = v.modo ? [] : r.falsas; }
+    // Sin opciones hasta que la sabe; las que no tienen opciones se escriben siempre.
+    q.modo = v.modo || (v.escribe && v.escribe.modo) || (v.escribe && 'texto');
+    if (q.modo && !(test && falsas.length > 1)) q.escribe = { modo: q.modo, ...v.escribe };
+    q.figura = v.figura || (v.modo ? null : c.figura);
     if (c.tipo === 'calculo') {
       q.ec = F.comoEcuacion(F.leer(F.partir(c.formula)), c.incognita);
       q.verdad = F.resolver(q.ec, c.incognita, q.datos);
@@ -62,6 +67,7 @@
       falsas = c.errores.map(e => ({ t: conUnidad(valorError(c, e, q), q.unidad), tipo: e.tipo, porque: e.texto }));
       q.m['='] = correcta;
     }
+    if (Array.isArray(correcta)) { q.bandas = correcta; correcta = correcta.map(i => COLORES[i][0]).join(', '); }
     const usadas = new Set([correcta]);
     falsas = mezcla(falsas).filter(f => !usadas.has(f.t) && usadas.add(f.t));
     q.opciones = mezcla([{ t: correcta, ok: true }, ...falsas.slice(0, 2)]);
@@ -72,15 +78,65 @@
   function valorError(c, e, q) {
     return F.valor(F.leer(F.partir(e.formula)), e.crudo ? q.mostrados : q.datos);
   }
-  // Comprueba la fórmula con datos al azar, no con los del enunciado.
-  function formulaBien(c, ec) {
+  // Comprueba la fórmula, o los pasos juntos, con datos al azar y no con los del enunciado.
+  function formulaBien(c, ecs) {
     const buena = F.comoEcuacion(F.leer(F.partir(c.formula)), c.incognita);
     const azar = () => Object.fromEntries(Object.keys(c.vars).map(k => [k, k === 'cosφ' || k === 'η' ? 0.3 + Math.random() * 0.65 : 2 + Math.random() * 7]));
-    return F.equivalente(ec, c.incognita, azar, d => F.resolver(buena, c.incognita, d));
+    const verdad = d => F.resolver(buena, c.incognita, d);
+    if (ecs.length === 1) return F.equivalente(ecs[0], c.incognita, azar, verdad);
+    for (let k = 0; k < 4; k++) {
+      const d = azar(); delete d[c.incognita];
+      const v = verdad(d), r = F.resolverSistema(ecs, c.incognita, d);
+      if (r === null || !(Math.abs(r / v - 1) < 0.005)) return false;
+      const t = F.propagar(ecs, { ...d, [c.incognita]: v });
+      if (!t || t.sobra.some(ec => { const [a, b] = F.lados(ec, t.d); return !(Math.abs(a - b) <= 0.01 * Math.max(Math.abs(a), Math.abs(b))); })) return false;
+    }
+    return true;
   }
+
+  // ---- Respuestas escritas ----
+  function numero(s) {
+    s = s.trim().replace(/\s/g, '').replace(/[−–]/g, '-');
+    if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '');
+    s = s.replace(',', '.');
+    return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
+  }
+  const llano = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9+]/g, ' ').replace(/\b(el|la|los|las|un|una|de|del)\b/g, ' ').replace(/\s+/g, '');
+  // Perdona una letra cambiada, sobrante o que falte en palabras largas.
+  function parecida(a, b) {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1 || /\d/.test(a + b)) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+  }
+  function enOhmios(s) {
+    s = s.trim().toLowerCase().replace(/\s|ω|Ω|ohmios|ohms|ohm/g, '');
+    const m = s.match(/^(\d+)([km])(\d+)$/);
+    if (m) return +(m[1] + '.' + m[3]) * (m[2] === 'k' ? 1e3 : 1e6);
+    const f = /k$/.test(s) ? 1e3 : /m$/.test(s) ? 1e6 : 1;
+    return f === 1 ? numero(s) : parseFloat(s.slice(0, -1).replace(',', '.')) * f;
+  }
+  function corrige(q, r) {
+    const e = q.escribe;
+    if (e.modo === 'bandas') return r.join() === q.bandas.join();
+    if (e.modo === 'ohmios') return Math.abs(enOhmios(r) / q.gen.valor - 1) < 0.001;
+    if (e.modo === 'hex' || e.modo === 'bin') return r.toUpperCase().replace(/^0X|[\s.]|H$/g, '').replace(/^0+/, '') === q.correcta.replace(/\s/g, '').replace(/^0+/, '');
+    if (e.modo === 'numero') { const x = numero(r.replace(/[^\d.,\-−–]/g, '')); return x >= (e.min ?? e.valor) - 1e-9 && x <= (e.max ?? e.valor) + 1e-9; }
+    return [q.correcta, ...(e.vale || [])].some(v => parecida(llano(r), llano(v)));
+  }
+  function falloEscrito(q, r) {
+    const v = q.c.variantes[q.variante], e = q.escribe;
+    const lista = v.modo && q.gen ? q.gen.falsas : v.falsas || [];
+    const igual = t => e.modo === 'numero' ? numero(r.replace(/[^\d.,\-−–]/g, '')) === numero(t.replace(/[^\d.,\-−–]/g, '')) : e.modo === 'ohmios' ? enOhmios(r) === enOhmios(t) : e.modo !== 'bandas' && llano(r) === llano(t);
+    const f = lista.find(x => igual(x.t));
+    if (f) return { tipo: f.tipo, porque: f.porque };
+    if (e.modo === 'bandas') return r[2] !== q.bandas[2] && r[0] === q.bandas[0] && r[1] === q.bandas[1] ? { tipo: 'multiplicador', porque: 'Las dos primeras bandas están bien. Falla la de los ceros.' } : { tipo: 'dato', porque: 'Los colores no corresponden a ese valor.' };
+    return { tipo: 'dato', porque: '' };
+  }
+
   // Una fórmula cierta que no sirve para esta pregunta merece su propia explicación.
   function casi(c, ec) {
-    const azar = () => Object.fromEntries([...Object.keys(c.vars), ...c.extra].map(k => [k, 2 + Math.random() * 7]));
+    const azar = () => Object.fromEntries([...Object.keys(c.vars), ...(c.extra || [])].map(k => [k, 2 + Math.random() * 7]));
     return (c.casi || []).find(x => {
       const otra = F.comoEcuacion(F.leer(F.partir(x.formula)), c.incognita);
       return F.equivalente(ec, c.incognita, azar, d => F.resolver(otra, c.incognita, d));
@@ -91,10 +147,12 @@
     if (bien) {
       for (const k in puestos) if (q.datos[k] !== q.mostrados[k] && Math.abs(puestos[k] / q.mostrados[k] - 1) < 0.001)
         return { tipo: 'unidades', porque: 'Tu fórmula está bien. ' + c.vars[k].aviso };
+      const k = Object.keys(puestos).find(k => k in q.datos && Math.abs(puestos[k] / q.datos[k] - 1) > 0.001);
+      if (k) return { tipo: 'datos', porque: `Tu fórmula está bien, pero has puesto ${k} = ${cifras(puestos[k])} y el enunciado da ${cifras(q.datos[k])}.` };
       return { tipo: 'datos', porque: 'Tu fórmula está bien. Has puesto algún dato distinto del enunciado.' };
     }
     if (r !== null) for (const e of c.errores || []) if (Math.abs(r / valorError(c, e, q) - 1) < 0.004) return { tipo: e.tipo, porque: e.texto };
     return { tipo: 'formula', porque: 'Esa no es la fórmula que relaciona estos datos.' };
   }
-  g.Preguntas = { crear, formulaBien, casi, fallo, rellena, cifras, num, conUnidad, mezcla };
+  g.Preguntas = { crear, formulaBien, corrige, falloEscrito, numero, COLORES, casi, fallo, rellena, cifras, num, conUnidad, mezcla };
 })(globalThis);

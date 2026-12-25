@@ -9,5 +9,9 @@ t('P ÷ ( 1 , 7 3 U cosφ ) = I',true,v);t('√ 3 × I = P ÷ ( U × cosφ )',tr
 t('( P ÷ U ) ÷ ( I × cosφ ) = √ 3',true,v);
 t('P ÷ √ 3 × U × cosφ',false);t('P ÷ ( U × cosφ )',false,v*Math.sqrt(3));t('P = 3 × U × I × cosφ',false);t('P = I ² × R',false);t('I = I',false);t('P = √ ( 3 × U ) × I × cosφ',false);
 t('P = √ 3 × U × I × cosφ × η',false);t('0 × I = P',false,null);
-t('P = U','En la fórmula no aparece I, que es lo que te piden');t('( P ÷ U','Falta cerrar un paréntesis');t('P × × U','Falta algo antes de «×»');t('P ×','Falta algo al final');t('P ) ','Sobra un paréntesis');t('I × U','Falta el «=»');
+t('P = U','No aparece I, que es lo que te piden. Añade otro paso');t('( P ÷ U','Falta cerrar un paréntesis');t('P × × U','Falta algo antes de «×»');t('P ×','Falta algo al final');t('P ) ','Sobra un paréntesis');t('I × U','Falta el «=»');
+// Varios pasos.
+const S=(l,inc,d,q)=>{const r=F.resolverSistema(l.map(x=>F.comoEcuacion(F.leer(F.partir(x)))),inc,d),ok=q===null?r===null:Math.abs(r/q-1)<1e-4;if(!ok)bad++;console.log(ok?'ok ':'MAL',l.join(' ; '),r)};
+S(['P = U × I','I = U ÷ R'],'R',{P:2000,U:400},80);S(['I = U ÷ R','P = U × I'],'P',{U:230,R:52.9},1000);S(['P = U × I','I = U ÷ R'],'U',{P:2000,R:80},400);
+S(['P = U × I'],'I',{P:100},null);S(['P = U × I','U = R × I'],'P',{},null);S(['1 ÷ Rt = 1 ÷ R1 + 1 ÷ R2'],'Rt',{R1:60,R2:30},20);
 process.exit(bad)

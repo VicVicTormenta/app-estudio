@@ -40,18 +40,20 @@
 
     <div id="paso-eleccion" class="paso">
       <button type="button" id="con-formula" class="suave">Escribir la fórmula</button>
-      <button type="button" id="con-opciones" class="suave">Ver las opciones</button>
+      <button type="button" id="con-opciones" class="suave">Responder directamente</button>
     </div>
 
     <div id="paso-formula" class="paso" hidden>
+      <div id="pasos" class="cadena"></div>
       <div id="lienzo" aria-label="Tu fórmula"></div>
       <div id="lectura" aria-live="polite"></div>
-      <div class="fila"><p id="aviso" role="status"></p><button type="button" id="no-la-se" class="enlace">No me la sé</button></div>
+      <div class="fila"><p id="aviso" role="status"></p><button type="button" id="otro-paso" class="enlace">Otro paso</button><button type="button" id="no-la-se" class="enlace">No me la sé</button></div>
       <div id="teclado"></div>
     </div>
 
     <div id="paso-datos" class="paso" hidden>
-      <div id="tu-formula"></div>
+      <div id="tu-formula" class="cadena"></div>
+      <p id="vacios">Deja vacío lo que el enunciado no dé.</p>
       <form id="datos"></form>
       <p id="aviso-datos" role="status"></p>
       <div class="fila">
@@ -66,8 +68,13 @@
       <button type="button" id="revisar" class="suave">No, reviso la fórmula</button>
     </div>
 
+    <div id="paso-escribir" class="paso" hidden>
+      <fieldset id="hueco"></fieldset>
+      <button type="button" id="no-lo-se" class="enlace">No me lo sé</button>
+    </div>
+
     <div id="paso-opciones" class="paso" hidden>
-      <div id="mi-formula"></div>
+      <div id="mi-formula" class="cadena"></div>
       <div id="opciones"></div>
     </div>
 
