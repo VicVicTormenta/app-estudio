@@ -77,7 +77,7 @@
       const cuerpo = { dispositivo: quien, enviadoPor: origen, eventos: grupo.map(({ enviado, lote, ...e }) => e) };
       const poner = () => fetch(ruta, {
         method: 'PUT', headers: cabeceras(clave),
-        body: JSON.stringify({ message: 'Resultados de ' + quien, content: base64(JSON.stringify(cuerpo, null, 1)) })
+        body: JSON.stringify({ message: 'Resultados de ' + quien + (grupo.some(e => e.tipo === 'apunte') ? ' con explicación' : ''), content: base64(JSON.stringify(cuerpo, null, 1)) })
       });
       let r = await poner();
       // 409: el otro dispositivo estaba guardando justo a la vez.

@@ -25,6 +25,11 @@
     <div id="conexion"><span role="status"></span><button type="button" class="enlace"></button></div>
     <p id="diagnostico" class="nota" hidden></p>
     <button type="button" id="empezar" class="fuerte">Empezar</button>
+    <div id="explicar" class="aparte" hidden>
+      <h2>Explicarlo de memoria</h2>
+      <p id="explicar-nota"></p>
+      <button type="button" id="ir-explicar" class="fuerte">Escribir la explicación</button>
+    </div>
     <p id="mas-nota" hidden></p>
     <button type="button" id="mas" class="fuerte" hidden></button>
     <button type="button" id="practicar" class="suave">Practicar sin que cuente</button>
@@ -145,16 +150,20 @@
       <label for="rec-texto" id="rec-encargo"></label>
       <textarea id="rec-texto" rows="9"></textarea>
       <ul id="rec-guion" hidden></ul>
-      <button type="submit" class="fuerte">Compararlo con la respuesta modelo</button>
+      <button type="submit" id="rec-listo" class="fuerte">Compararlo con la respuesta modelo</button>
       <button type="button" id="rec-ayuda" class="enlace">Ver un guion de lo que hay que contar</button>
       <button type="button" id="rec-blanco" class="enlace">Me he quedado en blanco</button>
     </form>
     <div id="rec-comparar">
-      <h2>Lo que has escrito</h2>
+      <div id="rec-estado"></div>
+      <h2 id="rec-mio-titulo">Lo que has escrito</h2>
       <p id="rec-mio"></p>
+      <div id="rec-antes"></div>
       <h2>Respuesta modelo</h2>
       <p id="rec-instruccion" class="nota">Toca cada idea que esté en tu texto, aunque la digas de otra forma.</p>
       <div id="rec-modelo"></div>
+      <button type="button" id="rec-corregir" class="fuerte">Tapar el modelo y corregir la mía</button>
+      <button type="button" id="rec-discrepo" class="enlace" hidden>No estoy de acuerdo con Gemini</button>
       <button type="button" id="rec-guardar" class="fuerte">Guardar mis apuntes</button>
     </div>
   </section>
@@ -259,6 +268,7 @@
 <script src="envio.js"></script>
 <script src="fsrs.js"></script>
 <script src="repaso.js"></script>
+<script src="explica.js"></script>
 <script src="preguntas.js"></script>
 <script src="examen.js"></script>
 <script src="qrcode.js"></script>
