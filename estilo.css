@@ -31,7 +31,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .suave{background:var(--tecla);color:var(--ink)}
 .fila{display:flex;gap:10px}
 #datos,#b-campos{display:grid;gap:10px}
-#datos label,#b-campos label{display:grid;grid-template-columns:4.2em 1fr 2.2em;align-items:center;gap:10px;font-size:20px;font-weight:600}
+#datos label,#b-campos label{display:grid;grid-template-columns:4.2em minmax(0,1fr) minmax(2.2em,max-content);align-items:center;gap:10px;font-size:20px;font-weight:600}
 input,textarea{width:100%;font:18px system-ui,Roboto,sans-serif;padding:11px;border:1.5px solid var(--linea);border-radius:9px;background:var(--bg);color:var(--ink)}
 #resultado{margin:0;font-size:38px;font-weight:700;line-height:1.1;overflow-wrap:anywhere}
 #veredicto{margin:0;font-weight:600}.bien{color:var(--bien)}.mal{color:var(--mal)}
@@ -80,9 +80,9 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #leccion .grande{padding:12px;border:2px solid var(--azul2);border-radius:10px}#leccion .grande math{font-size:34px}
 #leccion .piezas div{grid-template-columns:3.4em 1fr auto}#leccion .piezas i{font-style:normal;color:var(--gris)}
 #leccion h2{margin:6px 0 0}
-#paso-formula{gap:8px}#paso-formula .fila{align-items:center;justify-content:space-between}#paso-formula .enlace{flex:none;min-height:38px;color:var(--azul2);padding:0}#aviso{flex:1;font-size:15px;line-height:1.25}
+#paso-formula{gap:8px}#paso-formula .fila{flex-wrap:wrap;align-items:center;justify-content:space-between}#paso-formula .enlace{flex:none;min-height:38px;color:var(--azul2);padding:0}#aviso{flex:1 0 100%;margin:0;font-size:15px;line-height:1.25}
 #lectura,#b-lectura{min-height:66px}
-.cadena{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cadena>*{padding:4px 10px;border-radius:9px;background:var(--tecla)}.cadena math{font-size:20px}
+.cadena{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cadena>*{padding:4px 10px;border-radius:9px;background:var(--tecla)}.cadena math{display:inline math;font-size:20px;margin:0}.cadena>*{max-width:100%;overflow-x:auto}
 #pasos button{border:0;color:inherit;display:flex;gap:10px;align-items:center;min-height:44px;font:18px system-ui,Roboto,sans-serif}
 #hueco{border:0;margin:0;padding:0;display:grid;gap:12px}#hueco input{font-size:24px;padding:13px}
 .medida{display:flex;gap:10px;align-items:center;font-size:20px;font-weight:600}.medida button,.trio button{flex:none;width:52px}.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.trio button{width:auto}
@@ -120,3 +120,5 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #b-lineas div{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--linea);padding:4px 0}#b-lineas math{font-size:19px;overflow-x:auto}#b-lineas button{flex:none;min-height:40px;border:0;border-radius:9px;background:var(--tecla);color:var(--ink);font:650 17px system-ui,Roboto,sans-serif;padding:0 12px}
 #b-escribir,#b-datos{display:flex;flex-direction:column;gap:6px;flex:none}#b-campos{max-height:40dvh;overflow-y:auto}#b-campos label{grid-template-columns:3em 1fr}#b-aviso{font-size:15px}
 #conexion{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px;font-size:15px}#conexion .enlace{flex:none}#conexion.mal{border:2px solid var(--mal);border-radius:10px;padding:10px 12px;font-weight:600}
+#unir{margin:4px 0;font-weight:600}.siglas{border-top:1px solid var(--linea);margin-top:12px;padding-top:8px}.siglas p{margin:4px 0;font-size:15px}#sin-unir[hidden],#otro-paso[hidden]{display:none}
+#aviso:empty{display:none}#paso-formula .fila{justify-content:flex-end}

@@ -98,7 +98,7 @@
   function numero(s) {
     s = s.trim().replace(/\s/g, '').replace(/[−–]/g, '-');
     if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '');
-    s = s.replace(',', '.');
+    s = s.replace(',', '.').replace(/^(-?)\.(?=\d)/, '$10.').replace(/(\d)\.$/, '$1');
     return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
   }
   const llano = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9+]/g, ' ').replace(/\b(el|la|los|las|un|una|de|del)\b/g, ' ').replace(/\s+/g, '');
@@ -134,6 +134,21 @@
     return { tipo: 'dato', porque: '' };
   }
 
+  // Letras que se confunden en el teclado: se cambian solo si la puesta no pinta nada en esta pregunta y la parecida sí.
+  const PARECIDAS = { s: ['S'], S: ['s'], p: ['ρ', 'P'], 'ρ': ['p'], P: ['p'], n: ['η'], 'η': ['n'] };
+  const QUE_ES = { s: 'el deslizamiento', S: 'la sección o la potencia aparente', p: 'los pares de polos', P: 'la potencia', 'ρ': 'la resistividad', n: 'la velocidad', 'η': 'el rendimiento' };
+  function arreglaLetras(c, fichas) {
+    const suyas = new Set([...Object.keys(c.vars), ...(c.pasos || []).flatMap(p => F.partir(p[1]))]), cambios = {};
+    const nuevas = fichas.map(t => {
+      if (suyas.has(t) || !PARECIDAS[t]) return t;
+      const b = PARECIDAS[t].find(x => x in c.vars && !fichas.includes(x));
+      if (b) cambios[t] = b;
+      return b || t;
+    });
+    const avisos = Object.entries(cambios).map(([a, b]) => `Has puesto ${a}, que es ${QUE_ES[a]}. Aquí va ${b}: ${c.simbolos?.find(x => x[0] === b)?.[1] || QUE_ES[b]}. Te la he cambiado y no cuenta como fallo.`);
+    return { fichas: nuevas, avisos };
+  }
+
   // Una fórmula cierta que no sirve para esta pregunta merece su propia explicación.
   function casi(c, ec) {
     const azar = () => Object.fromEntries([...Object.keys(c.vars), ...(c.extra || [])].map(k => [k, 2 + Math.random() * 7]));
@@ -154,5 +169,5 @@
     if (r !== null) for (const e of c.errores || []) if (Math.abs(r / valorError(c, e, q) - 1) < 0.004) return { tipo: e.tipo, porque: e.texto };
     return { tipo: 'formula', porque: 'Esa no es la fórmula que relaciona estos datos.' };
   }
-  g.Preguntas = { crear, formulaBien, corrige, falloEscrito, numero, COLORES, casi, fallo, rellena, cifras, num, conUnidad, mezcla };
+  g.Preguntas = { crear, formulaBien, corrige, falloEscrito, numero, COLORES, casi, fallo, rellena, cifras, num, conUnidad, mezcla, arreglaLetras };
 })(globalThis);

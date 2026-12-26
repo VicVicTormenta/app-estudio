@@ -74,10 +74,19 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       const mala = c.errores?.[0];
       const porPasos = modo !== 'mal' && c.pasos && c.id !== 'resistencias-paralelo';
       if (porPasos) { await escribe(p, c.pasos[0][1]); await p.tap('#otro-paso'); await escribe(p, c.pasos[1][1]); ok(await p.locator('#pasos button').count() === 1, 'paso apuntado'); await foto(p, 'p-' + c.id); }
-      else await escribe(p, modo === 'mal' && mala ? mala.formula : c.formula);
+      else await escribe(p, modo === 'mal' && mala ? mala.formula : c.id === 'resistencia-conductor' ? c.formula.replace('S', 's') : c.formula);
       if (sufijo) await foto(p, sufijo + '-2-formula');
       ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720 + document.querySelector('#pasos').offsetHeight + 60 * !!document.querySelector('#pasos').offsetHeight && document.documentElement.scrollWidth <= 360), 'teclado cabe: ' + c.id);
       await escribe(p, 'Listo');
+      if (c.id === 'resistencia-conductor' && modo !== 'mal') { ok(/cambiado/.test(await p.textContent('#pista')), 'cambia la s por la S y lo dice'); await foto(p, 'u-4'); }
+      if (porPasos && c.tipo === 'calculo') {
+        ok(await p.isVisible('#unir') && !(await p.isVisible('#paso-datos')) && await p.locator('#pasos button').count() === 2 && await p.locator('#lienzo button').count() === 0, 'pide unirlas, con el lienzo vacío'); await foto(p, 'u-1');
+        await escribe(p, c.pasos[1][1]); await p.waitForTimeout(500); await escribe(p, 'Listo'); ok(/Todavía queda I/.test(await p.textContent('#aviso')), 'avisa de la letra que sobra: ' + await p.textContent('#aviso')); await foto(p, 'u-2');
+        await p.tap('#sin-unir'); ok(await p.isVisible('#paso-datos') && await p.locator('#datos input').count() === 3, 'la app las une si se pide'); await p.tap('#volver'); await p.waitForTimeout(500);
+        await escribe(p, 'Listo'); ok(await p.isVisible('#unir'), 'vuelve a unir');
+        await escribe(p, c.pasos[2][1]); await p.waitForTimeout(500); await escribe(p, 'Listo');
+        ok(await p.locator('#datos input').count() === 2, 'solo pide los datos del enunciado'); await foto(p, 'u-3');
+      }
     }
     if (c.tipo === 'calculo') {
       const e = await p.textContent('#enunciado');
@@ -116,11 +125,11 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720), 'escribir cabe: ' + c.id);
     } else {
       const bs = await p.locator('#opciones button').all();
-      ok(bs.length === 3, 'tres opciones: ' + c.id);
+      { const e = await p.textContent('#enunciado'), w = c.variantes.find(v => v.enunciado === e); ok(bs.length === (w?.falsas ? Math.min(3, 1 + w.falsas.length) : 3), 'opciones: ' + c.id); }
       const textos = await Promise.all(bs.map(b => b.textContent()));
       let i;
       if (c.generador) i = null; else { const e = await p.textContent('#enunciado'); i = textos.indexOf(c.variantes.find(v => v.enunciado === e)?.correcta || c.correcta); }
-      if (!c.generador && modo === 'mal') i = (i + 1) % 3;
+      if (!c.generador && modo === 'mal') i = (i + 1) % bs.length;
       await bs[i ?? 0].tap();
       if (sufijo) await foto(p, sufijo + '-3-opciones');
     }

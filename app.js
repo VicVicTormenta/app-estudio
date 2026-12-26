@@ -7,7 +7,7 @@
   const pintaFormula = s => F.dibujar(F.leer(F.partir(s)));
 
   let banco = null, cola = [], hechas = 0, total = 0, repHechas = 0, repTotal = 0, libre = false, extra = false, marcador;
-  let q, fichas, cursor, ecs = [], puestos, resultado, elegida, inicio, porEnsenar = new Set(), ayuda, revisiones, primeraEleccion, fallo;
+  let q, fichas, cursor, ecs = [], unida = null, uniendo = false, avisoLetras = [], puestos, resultado, elegida, inicio, porEnsenar = new Set(), ayuda, revisiones, primeraEleccion, fallo;
 
   // ---- Dibujos del banco: solo formas y texto ----
   const FORMAS = new Set(['svg', 'g', 'path', 'line', 'circle', 'ellipse', 'rect', 'text']);
@@ -45,7 +45,7 @@
       $('empezar').hidden = $('practicar').hidden = $('prueba').hidden = $('mas').hidden = $('mas-nota').hidden = true;
       return;
     }
-    const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
+    const ev = Repaso.corregidos(banco, await E.eventos()), s = Repaso.sesion(banco, ev, new Date(), TOPE);
     muestra('inicio'); pintarPrueba(ev);
     const n = s.cola.length, hoy = s.repasos + s.nuevas, form = s.cola.filter(c => c.formula && s.porEnsenar.has(c.id)).length;
     $('empezar').hidden = !n; $('practicar').hidden = s.porEnsenar.size === s.vivos.length;
@@ -71,7 +71,7 @@
     }
   }
   async function empezar(sinContar, seguir = false) {
-    const ev = await E.eventos(), s = Repaso.sesion(banco, ev, new Date(), TOPE);
+    const ev = Repaso.corregidos(banco, await E.eventos()), s = Repaso.sesion(banco, ev, new Date(), TOPE);
     libre = sinContar; extra = seguir; porEnsenar = s.porEnsenar;
     cola = (libre ? P.mezcla(s.vivos.filter(c => !porEnsenar.has(c.id))).slice(0, TOPE) : seguir ? s.mas?.cola || [] : s.cola).map(c => ({ c, anterior: s.est.get(c.id)?.variante, evitar: s.est.get(c.id)?.aciertos.map(a => a.variante), test: !!s.est.get(c.id)?.sabida }));
     hechas = 0; total = cola.length; repHechas = repTotal = 0;
@@ -95,7 +95,7 @@
     const t = cola.shift();
     q = P.crear(t.c, t);
     q.repeticion = !!t.repeticion;
-    fichas = []; cursor = 0; puestos = null; resultado = null; elegida = null; ecs = []; revisiones = 0; fallo = null; primeraEleccion = null;
+    fichas = []; cursor = 0; puestos = null; resultado = null; elegida = null; ecs = []; unida = null; uniendo = false; avisoLetras = []; revisiones = 0; fallo = null; primeraEleccion = null;
     inicio = Date.now();
     $('enunciado').textContent = q.enunciado; $('enunciado').hidden = false;
     $('figura').replaceChildren(...(q.figura ? [dibujo(q.figura)] : []));
@@ -129,7 +129,7 @@
     if (!c.formula) {
       // Con un ejemplo distinto del que va a contestar.
       const m = c.generador ? P.crear(c).m : q.m, e = c.explicacion;
-      x.replaceChildren(...(e.dibujo ? [dibujo(e.dibujo, m)] : []), crea('p', P.rellena(e.texto, m)), ...(e.piezas && c.generador ? [crea('h2', 'Ejemplo'), piezas(e.piezas, m)] : []), ...(e.tabla ? [tabla(e.tabla, m)] : []));
+      x.replaceChildren(...(e.dibujo ? [dibujo(e.dibujo, m)] : []), crea('p', P.rellena(e.texto, m)), ...(e.piezas && c.generador ? [crea('h2', 'Ejemplo'), piezas(e.piezas, m)] : []), ...(e.tabla ? [tabla(e.tabla, m)] : []), ...ampliacion(c));
       paso('leccion');
       return registrar('leccion', { pregunta: c.id, motivo, formula: false, libre, repeticion: q.repeticion });
     }
@@ -149,7 +149,13 @@
   $('no-la-se').addEventListener('click', () => ensenar('no-me-la-se'));
   $('no-lo-se').addEventListener('click', () => ensenar('no-me-la-se'));
   // De dónde sale una fórmula, partiendo de las base.
-  const derivada = c => c.pasos ? [crea('p', 'No hace falta memorizarla. Sale de otras, y puedes escribir esos pasos en vez de la fórmula final:'), ...c.pasos.map(([t, f]) => { const d = crea('div', '', 'derivada'); d.append(crea('span', t), pintaFormula(f)); return d; })] : [];
+  const derivada = c => c.pasos ? [crea('p', 'No hace falta memorizarla. Sale de otras, y puedes escribir esos pasos ' + (c.tipo === 'calculo' ? 'y luego unirlos tú:' : 'en vez de la fórmula final:')), ...c.pasos.map(([t, f]) => { const d = crea('div', '', 'derivada'); d.append(crea('span', t), pintaFormula(f)); return d; })] : [];
+  // Lo que completa una explicación: más texto, otro dibujo y las siglas que han salido.
+  function ampliacion(c) {
+    const e = c.explicacion, l = (c.siglas || []).map(([a, b]) => { const p = crea('p'); p.append(crea('b', a), ': ' + b + '.'); return p; }), d = crea('div', '', 'siglas');
+    d.append(...l);
+    return [...(e.dibujo2 && !c.tras ? [dibujo(e.dibujo2, {})] : []), ...(e.mas || []).map(t => crea('p', t)), ...(l.length ? [d] : [])];
+  }
   function piezas(lista, m) {
     const l = crea('div', '', 'piezas');
     for (const [a, b] of lista) { const d = crea('div'); d.append(crea('b', P.rellena(a, m)), crea('span', P.rellena(b, m))); l.append(d); }
@@ -163,7 +169,7 @@
   $('tapar').addEventListener('click', () => {
     $('enunciado').hidden = $('figura').hidden = false;
     if (!q.c.formula) return aResponder();
-    ecs = []; fichas = []; cursor = 0;
+    ecs = []; unida = null; uniendo = false; avisoLetras = []; fichas = []; cursor = 0;
     teclas(); pintar(); paso('formula');
   });
   const sustituida = o => F.dibujar(F.leer(F.partir(o.c.explicacion.despeje).flatMap(t => t in o.datos ? [...P.cifras(o.datos[t])] : [t])));
@@ -227,9 +233,11 @@
     $('pasos').replaceChildren(...ecs.map((e, i) => {
       const b = crea('button');
       b.type = 'button'; b.append(F.dibujar(e.ec), crea('span', '✕')); b.setAttribute('aria-label', `Quitar el paso ${i + 1}`);
-      b.addEventListener('click', () => { ecs.splice(i, 1); pintar(); });
+      b.addEventListener('click', () => { ecs.splice(i, 1); uniendo = false; pintar(); });
       return b;
     }));
+    $('unir').hidden = !uniendo; $('otro-paso').hidden = uniendo; $('sin-unir').hidden = !uniendo;
+    if (uniendo) $('unir').textContent = `Ahora únelas tú en una sola, para sacar ${q.c.incognita} solo con los datos del enunciado.`;
     pintaLienzo($('lienzo'), $('lectura'), fichas, cursor, i => { cursor = i; pintar(); });
     $('aviso').textContent = '';
   }
@@ -303,39 +311,66 @@
   $('b-cambiar').addEventListener('click', pintarHoja);
   $('b-cerrar').addEventListener('click', () => $('borrador').close());
   $('abrir-borrador').addEventListener('click', () => abrirBorrador({ pregunta: q.c.id }, q.enunciado, q.figura));
+  // Lee el lienzo, cambiando las letras confundidas con otra parecida.
+  function leida1(inc) {
+    const x = P.arreglaLetras(q.c, fichas);
+    const e = { s: x.fichas.join(' '), ec: F.comoEcuacion(F.leer(x.fichas), inc) };
+    avisoLetras.push(...x.avisos.filter(t => !avisoLetras.includes(t)));
+    return e;
+  }
+  const sinDato = ec => [...F.variables(ec)].filter(v => v !== q.c.incognita && !(v in q.mostrados));
   function trasFormula() {
     const inc = q.c.incognita;
     try {
-      if (!ecs.length) ecs = [{ s: fichas.join(' '), ec: F.comoEcuacion(F.leer(fichas), inc) }];
+      if (uniendo) {
+        let u;
+        try { u = leida1(inc); } catch (e) { throw new Error(e.message.replace('. Añade otro paso', '')); }
+        const sobra = sinDato(u.ec);
+        if (!F.variables(u.ec).has(inc)) throw new Error(`No aparece ${inc}, que es lo que te piden`);
+        if (sobra.length) throw new Error(`Todavía queda ${sobra.join(' y ')}, y el enunciado no la da. Cámbiala por lo que vale en tu otra fórmula`);
+        unida = u;
+      } else if (!ecs.length) ecs = [leida1(inc)];
       else {
-        const todas = fichas.length ? [...ecs, { s: fichas.join(' '), ec: F.comoEcuacion(F.leer(fichas)) }] : ecs;
+        const todas = fichas.length ? [...ecs, leida1()] : ecs;
         if (!todas.some(e => F.variables(e.ec).has(inc))) throw new Error(`No aparece ${inc}, que es lo que te piden. Añade otro paso`);
         ecs = todas;
+        // Con varias fórmulas, unirlas es cosa suya. Si la última ya las une, sirve tal cual.
+        if (q.c.tipo === 'calculo' && ecs.length > 1) {
+          const u = ecs.at(-1);
+          if (F.variables(u.ec).has(inc) && !sinDato(u.ec).length) { unida = u; ecs = ecs.slice(0, -1); } else return unir();
+        }
       }
     } catch (e) { $('aviso').textContent = e.message; return; }
-    $('pista').textContent = '';
+    uniendo = false; $('unir').hidden = true;
+    $('pista').textContent = avisoLetras.join(' ');
     if (q.c.tipo === 'calculo') aDatos(); else aOpciones();
   }
-
+  function unir() {
+    uniendo = true; unida = null; fichas = []; cursor = 0; $('pista').textContent = '';
+    pintar(); paso('formula');
+  }
+  const usadas = () => unida ? [unida] : ecs;
+  $('sin-unir').addEventListener('click', () => { uniendo = false; unida = null; $('unir').hidden = true; $('pista').textContent = avisoLetras.join(' '); aDatos(); });
   $('otro-paso').addEventListener('click', () => {
-    try { ecs.push({ s: fichas.join(' '), ec: F.comoEcuacion(F.leer(fichas)) }); }
+    try { ecs.push(leida1()); }
     catch (e) { $('aviso').textContent = e.message; return; }
     fichas = []; cursor = 0; pintar();
   });
   // Al volver al lienzo, el último paso queda otra vez para editar.
   function aFormula() {
-    const u = ecs.pop();
+    const u = unida || ecs.pop();
+    uniendo = !!unida && ecs.length > 1; unida = null;
     fichas = u ? u.s.split(' ') : []; cursor = fichas.length;
     pintar(); paso('formula');
   }
 
   // ---- Datos y resultado ----
   function aDatos() {
-    $('tu-formula').replaceChildren(...ecs.map(e => F.dibujar(e.ec)));
-    $('vacios').hidden = ecs.length < 2;
+    $('tu-formula').replaceChildren(...usadas().map(e => { const x = crea('span'); x.append(F.dibujar(e.ec)); return x; }));
+    $('vacios').hidden = usadas().length < 2;
     const f = $('datos');
     f.replaceChildren();
-    for (const v of new Set(ecs.flatMap(e => [...F.variables(e.ec)]))) if (v !== q.c.incognita) {
+    for (const v of new Set(usadas().flatMap(e => [...F.variables(e.ec)]))) if (v !== q.c.incognita) {
       const l = crea('label', v), i = crea('input'), u = crea('span', q.c.vars[v]?.unidad === 'pares' ? '' : q.c.vars[v]?.unidad || UNIDAD[v] || '');
       i.name = v; i.inputMode = 'decimal'; i.autocomplete = 'off';
       if (puestos && v in puestos) i.value = P.cifras(puestos[v]);
@@ -351,12 +386,12 @@
     ev.preventDefault();
     const v = {};
     for (const i of $('datos').querySelectorAll('input')) {
-      if (ecs.length > 1 && !i.value.trim()) continue;
+      if (usadas().length > 1 && !i.value.trim()) continue;
       v[i.name] = P.numero(i.value);
       if (Number.isNaN(v[i.name])) { $('aviso-datos').textContent = 'Falta el valor de ' + i.name; i.focus(); return; }
     }
-    const r = ecs.length > 1 ? F.resolverSistema(ecs.map(e => e.ec), q.c.incognita, v) : F.resolver(ecs[0].ec, q.c.incognita, v);
-    if (r === null && ecs.length > 1) { $('aviso-datos').textContent = `Con esto no se puede sacar ${q.c.incognita}. Rellena algún dato más o añade otro paso.`; return; }
+    const us = usadas(), r = us.length > 1 ? F.resolverSistema(us.map(e => e.ec), q.c.incognita, v) : F.resolver(us[0].ec, q.c.incognita, v);
+    if (r === null && us.length > 1) { $('aviso-datos').textContent = `Con esto no se puede sacar ${q.c.incognita}. Rellena algún dato más o añade otro paso.`; return; }
     document.activeElement?.blur();
     puestos = v; resultado = r;
     $('resultado').textContent = resultado === null ? 'No sale ningún valor' : `${q.c.incognita} = ${P.conUnidad(resultado, q.unidad)}`;
@@ -434,11 +469,12 @@
   async function responder(seguro) {
     if (!$('paso-final').hidden) return;
     const conFormula = !!ecs.length, escrita = !puestos && !!q.escribe;
-    const formulaBien = conFormula ? P.formulaBien(q.c, ecs.map(e => e.ec)) : null;
+    const formulaBien = conFormula ? P.formulaBien(q.c, usadas().map(e => e.ec)) : null;
     let acierto;
     if (puestos) {
       acierto = formulaBien && resultado !== null && Math.abs(resultado / q.verdad - 1) < 0.01;
       if (!acierto) fallo = P.fallo(q, formulaBien, resultado, puestos);
+      if (unida && !formulaBien && ecs.length > 1 && P.formulaBien(q.c, ecs.map(e => e.ec))) fallo = { tipo: 'union', porque: 'Tus dos fórmulas están bien. El fallo está al unirlas: mira abajo cómo se cambia una letra por lo que vale en la otra.' };
     } else if (escrita) {
       document.activeElement?.blur();
       acierto = P.corrige(q, elegida);
@@ -478,7 +514,7 @@
     pintarCuenta(true);
     await registrar('respuesta', {
       pregunta: q.c.id, rev: q.c.rev, modo: puestos ? 'formula' : escrita ? 'escrita' : conFormula ? 'formula+opciones' : 'opciones', variante: q.variante, enunciado: q.enunciado,
-      primeraEleccion: q.c.formula && !q.conFormula ? null : primeraEleccion, seDeduce: !!q.c.formula, formula: conFormula ? ecs.map(e => e.s).join(' ; ') : null, formulaBien, puestos, resultado,
+      primeraEleccion: q.c.formula && !q.conFormula ? null : primeraEleccion, seDeduce: !!q.c.formula, formula: conFormula ? ecs.map(e => e.s).join(' ; ') + (unida ? ' => ' + unida.s : '') : null, formulaBien, puestos, resultado,
       opciones: puestos || escrita ? null : q.opciones.map(o => o.t), elegida: puestos ? null : escrita ? (Array.isArray(elegida) ? elegida.map(i => P.COLORES[i][0]).join(', ') : elegida) : elegida.t, correcta: q.correcta,
       acierto, seguro, fallo: fallo?.tipo ?? null, ayuda, revisiones, segundos: Math.round((Date.now() - inicio) / 1000), libre, extra, repeticion: q.repeticion
     });
@@ -493,6 +529,7 @@
     if (q.c.formula) x.append(...derivada(q.c), pintaFormula(q.c.formula));
     if (e.piezas) x.append(piezas(e.piezas, q.m));
     if (e.tabla) x.append(tabla(e.tabla, q.m));
+    x.append(...ampliacion(q.c));
     if (e.despeje) {
       if (e.despeje !== q.c.formula) x.append(pintaFormula(e.despeje));
       x.append(sustituida(q));
@@ -644,7 +681,7 @@
   // ---- Cierre ----
   const FALLOS = {
     unidades: 'unidades', datos: 'copiar mal un dato', formula: 'fórmula equivocada', 'raiz-de-3': '√3', 'factor-de-potencia': 'olvidar cos φ', parentesis: 'paréntesis',
-    despeje: 'despejar', cuadrado: 'el cuadrado', 'ida-y-vuelta': 'ida y vuelta del cable', 'serie-paralelo': 'serie y paralelo', inversa: 'dejar la inversa', 'suma-directa': 'sumar R y X',
+    despeje: 'despejar', union: 'unir dos fórmulas', cuadrado: 'el cuadrado', 'ida-y-vuelta': 'ida y vuelta del cable', 'serie-paralelo': 'serie y paralelo', inversa: 'dejar la inversa', 'suma-directa': 'sumar R y X',
     'estrella-triangulo': 'estrella y triángulo', confundir: 'confundir dos conceptos', dato: 'dato de memoria', multiplicador: 'número de ceros', orden: 'cambiar el orden', conversion: 'pasar de base'
   };
   const mayor = f => Object.entries(f).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, n]) => `${FALLOS[t] || t} (${n})`).join(', ');
@@ -722,7 +759,7 @@
     ver('progreso'); $('tecnico').open = true; $('form-clave').hidden = false; $('clave').focus();
   });
   async function estado() {
-    const ev = await E.eventos(), pend = ev.filter(e => !e.enviado).length;
+    const ev = Repaso.corregidos(banco, await E.eventos()), pend = ev.filter(e => !e.enviado).length;
     $('punto').textContent = /clave/.test(ultimoError) ? '!' : '';
     if ($('progreso').hidden) return;
     const ult = await E.ajuste('ultimoEnvio'), clave = await E.ajuste('clave');

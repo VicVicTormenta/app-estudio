@@ -23,6 +23,11 @@
     }
     return m;
   }
+  // Respuestas dadas por malas por un fallo de la app, apuntadas en el banco. Los datos guardados no se tocan.
+  function corregidos(banco, eventos) {
+    const mal = new Set(banco?.correcciones);
+    return mal.size ? eventos.map(e => mal.has(e.id) ? { ...e, acierto: true, formulaBien: true, fallo: null } : e) : eventos;
+  }
   function retiradas(eventos, conceptos) {
     const rev = new Map(conceptos.map(c => [c.id, c.rev]));
     return new Set(eventos.filter(e => e.tipo === 'mala' && e.rev >= rev.get(e.pregunta)).map(e => e.pregunta));
@@ -82,5 +87,5 @@
     }
     return { cola, mas, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, atasco, proxima: aplazadas || atasco ? manana : futuras[0] };
   }
-  g.Repaso = { estados, sesion, sinPresentar, retiradas, dia };
+  g.Repaso = { estados, sesion, sinPresentar, retiradas, corregidos, dia };
 })(globalThis);

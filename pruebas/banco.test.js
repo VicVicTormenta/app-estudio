@@ -9,7 +9,7 @@ for (const c of banco.conceptos) {
   if (process.argv[3]) for (let i = 0; i < 3; i++) { const q = P.crear(c, { anterior: (i + 1) % 3 }); console.log('·', q.enunciado, '|', q.opciones.map(o => (o.ok ? '*' : '') + o.t).join(' / ')); }
   for (let i = 0; i < 400; i++) {
     const q = P.crear(c, {}), t = q.opciones.map(o => o.t);
-    if (!q.escribe) ok(t.length === 3 && new Set(t).size === 3 && q.opciones.filter(o => o.ok).length === 1, c.id + ' opciones ' + t);
+    if (!q.escribe) ok(t.length === Math.min(3, 1 + (c.errores || c.generador ? 2 : (c.variantes[q.variante].falsas || c.falsas).length)) && t.length >= 2 && new Set(t).size === t.length && q.opciones.filter(o => o.ok).length === 1, c.id + ' opciones ' + t);
     ok(!/[{}]|NaN|undefined/.test(q.enunciado + t + P.rellena(JSON.stringify([c.explicacion.texto, c.explicacion.piezas, c.explicacion.dibujo, c.explicacion.tabla?.filas, c.figura]).replace(/[{}](?=")/g, m => m), q.m).replace(/^.*$/s, s => s.replace(/"marca"|"filas"/g, ''))), c.id + ' plantilla: ' + q.enunciado);
     if (q.escribe) {
       const m = q.escribe.modo, r = m === 'bandas' ? q.bandas : q.correcta;
@@ -17,12 +17,21 @@ for (const c of banco.conceptos) {
       for (const v of q.escribe.vale || []) ok(P.corrige(q, v), c.id + ' no acepta ' + v);
       if (m === 'numero') ok(P.corrige(q, String(q.escribe.valor).replace('.', ',')), c.id + ' número pelado');
       for (const f of c.generador ? m === 'bandas' || m === 'bin' ? [] : q.gen.falsas : c.variantes[q.variante].falsas) { ok(!P.corrige(q, f.t), c.id + ' acepta la falsa ' + f.t + ' en ' + q.enunciado); ok(P.falloEscrito(q, f.t).porque === f.porque || c.generador, c.id + ' porqué de ' + f.t); }
-      if (!c.generador) { const y = P.crear(c, { test: true }); ok(!y.escribe && y.opciones.length === 3, c.id + ' test al saberla: ' + y.enunciado); }
+      if (!c.generador) { const y = P.crear(c, { test: true }); ok(!y.escribe && y.opciones.length >= 2, c.id + ' test al saberla: ' + y.enunciado); }
       if (c.id === 'codigo-colores' && m === 'bandas') ok(!P.corrige(q, [q.bandas[1] + 1, q.bandas[0], q.bandas[2]]), 'bandas mal');
     }
     if (q.verdad) ok(q.verdad > 0 && Number.isFinite(q.verdad), c.id);
   }
 }
+// Nada que escribir si el enunciado ya nombra las respuestas entre las que hay que elegir.
+const nombra = (e, t) => new RegExp('(^|[^\\p{L}\\d])' + t.replace(/^(en|la|el) /, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^\\p{L}\\d]|$)', 'iu').test(e);
+const COINCIDEN = ['curvas-disparo', 'pt100']; // el enunciado describe un caso, no da a elegir
+for (const c of banco.conceptos) for (const v of c.variantes) if (v.escribe && v.falsas && !COINCIDEN.includes(c.id)) ok(!(/ o /.test(v.enunciado) && nombra(v.enunciado, String(v.correcta)) && v.falsas.some(f => nombra(v.enunciado, f.t))), 'da a elegir y pide escribir: ' + v.enunciado);
+// Letras parecidas y comas.
+{ const cs = id => banco.conceptos.find(c => c.id === id), va = (id, f, bien, n) => { const x = P.arreglaLetras(cs(id), F.partir(f)); ok(P.formulaBien(cs(id), [F.comoEcuacion(F.leer(x.fichas), cs(id).incognita)]) === bien && x.avisos.length === n, id + ' letras: ' + f + ' ' + x.avisos); };
+  va('resistencia-conductor', 'R = ρ L ÷ s', true, 1); va('velocidad-sincronismo', 'n = 6 0 × f ÷ ρ', true, 1); va('resistencia-conductor', 'R = ρ L ÷ S', true, 0); va('resistencia-conductor', 'R = ρ s ÷ L', false, 1); va('potencia-aparente', 's = U × I', true, 1); va('resistencia-de-un-receptor', 'P = U ² ÷ R', true, 0);
+  for (const [t, v] of [['0,5', .5], ['0.5', .5], [',5', .5], ['.5', .5], ['5,', 5], ['1.500', 1500], ['1.500,5', 1500.5], ['0.0172', .0172], ['0,0172', .0172], ['-5', -5]]) ok(P.numero(t) === v, 'número ' + t + ' ' + P.numero(t)); ok(Number.isNaN(P.numero('1,2,3')) && Number.isNaN(P.numero(',')), 'número imposible'); }
+ok(Repaso.corregidos({ correcciones: ['x'] }, [{ id: 'x', acierto: false }, { id: 'y', acierto: false }]).map(e => e.acierto).join() === 'true,false', 'corrige lo mal corregido');
 // Repaso: duda = fallo; 3 días distintos con enunciados distintos = sabida.
 const D = 864e5, t0 = Date.parse('2027-01-10T10:00:00Z'), id = banco.conceptos[0].id;
 const ev = (d, x = {}) => ({ tipo: 'respuesta', modo: 'formula', pregunta: id, hora: new Date(t0 + d * D).toISOString(), acierto: true, seguro: true, enunciado: 'e' + d, ...x });
