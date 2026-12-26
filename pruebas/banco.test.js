@@ -62,7 +62,12 @@ ok(!Repaso.sesion(banco, [{ tipo: 'mala', pregunta: id, rev: 1, hora: '2027' }],
 const enPlan = banco.temario.flatMap(b => b.bloques); ok(banco.temario.reduce((a, b) => a + b.total, 0) === 510, 'plan de 510');
 for (const c of banco.conceptos) { ok(enPlan.filter(b => b === c.bloque).length === 1, c.id + ' sin bloque en el plan'); for (const v of c.variantes) ok(!/^¿Y /.test(v.enunciado), c.id + ' depende de otra pregunta'); }
 // Dos niveles: la de examen se abre con dos días seguros de su tema, tres nuevas al día como mucho.
-const deEx = banco.conceptos.filter(c => c.tras), esEx = c => !!c.tras;
+const pasosDe = (banco.recorridos || []).flatMap(r => r.pasos);
+for (const p of pasosDe) { const c = banco.conceptos.find(c => c.id === p.pregunta); ok(c && c.recorrido && c.tras === 'recorrido' && p.modelo && c.explicacion.dibujo && c.fuente.length && c.variantes.length === 3 && c.variantes.every(v => v.falsas.length === 2 && v.falsas.every(f => f.porque)), p.pregunta + ' paso completo'); }
+{ const c = banco.conceptos.filter(c => c.recorrido), h = new Date(), ayer = new Date(h - 864e5), ev = c.map(c => ({ tipo: 'respuesta', modo: 'opciones', pregunta: c.id, acierto: true, seguro: false, ayuda: true, enunciado: 'x', variante: 0, hora: ayer.toISOString() }));
+  ok(!Repaso.sesion(banco, [], h, 15).vivos.some(x => x.recorrido), 'los porqués, cerrados antes del recorrido'); ok(Repaso.sesion(banco, ev, h, 15).repasos === c.length, 'los porqués vuelven al día siguiente');
+  ok(Repaso.sesion(banco, ev.map(e => ({ ...e, hora: h.toISOString() })), h, 15).nuevas === Repaso.sesion(banco, [], h, 15).nuevas, 'no quitan temas nuevos'); }
+const deEx = banco.conceptos.filter(c => c.tras && !c.recorrido), esEx = c => !!c.tras && !c.recorrido;
 for (const c of deEx) { ok(banco.conceptos.some(b => b.id === c.tras && !b.tras), c.id + ' sin tema'); ok(c.variantes.length === 2 && c.variantes.every(v => v.explica && !v.escribe && v.falsas.length === 2) && c.fuente.length, c.id + ' completa'); }
 ok(!Repaso.sesion(banco, [], new Date(t0), 15).vivos.some(esEx), 'nivel examen cerrado al empezar');
 const b0 = deEx.slice(0, 5).map(c => c.tras), dos = (n, x) => b0.slice(0, n).flatMap(p => [ev(0, { pregunta: p }), ev(3, { pregunta: p, ...x })]), en = d => new Date(t0 + d * D);

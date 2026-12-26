@@ -27,7 +27,13 @@
     <p id="mas-nota" hidden></p>
     <button type="button" id="mas" class="fuerte" hidden></button>
     <button type="button" id="practicar" class="suave">Practicar sin que cuente</button>
-    <div id="prueba" hidden>
+    <div id="guiado" class="aparte" hidden>
+      <h2 id="guiado-titulo"></h2>
+      <p id="guiado-nota"></p>
+      <button type="button" id="ir-guiado" class="suave"></button>
+      <button type="button" id="ver-apuntes" class="suave" hidden>Ver mis apuntes</button>
+    </div>
+    <div id="prueba" class="aparte" hidden>
       <h2 id="prueba-titulo"></h2>
       <p id="prueba-nota"></p>
       <button type="button" id="ir-prueba" class="suave"></button>
@@ -109,6 +115,34 @@
         <textarea id="motivo-mala" rows="2"></textarea>
         <button type="submit" class="suave">Retirar la pregunta</button>
       </form>
+    </div>
+  </section>
+
+  <section id="recorrido" hidden>
+    <div class="fila cabecera"><b id="rec-cuenta"></b><button type="button" id="rec-salir" class="enlace">Salir</button></div>
+    <div id="rec-avance" class="avance"><span></span></div>
+    <h1 id="rec-titulo" tabindex="-1"></h1>
+    <div id="rec-paso">
+      <p id="rec-pregunta"></p>
+      <div id="rec-opciones" class="opciones"></div>
+      <div id="rec-explica" class="explica" role="status"></div>
+      <button type="button" id="rec-seguir" class="fuerte">Siguiente paso</button>
+    </div>
+    <form id="rec-escribir">
+      <label for="rec-texto" id="rec-encargo"></label>
+      <textarea id="rec-texto" rows="9"></textarea>
+      <ul id="rec-guion" hidden></ul>
+      <button type="submit" class="fuerte">Compararlo con la respuesta modelo</button>
+      <button type="button" id="rec-ayuda" class="enlace">Ver un guion de lo que hay que contar</button>
+      <button type="button" id="rec-blanco" class="enlace">Me he quedado en blanco</button>
+    </form>
+    <div id="rec-comparar">
+      <h2>Lo que has escrito</h2>
+      <p id="rec-mio"></p>
+      <h2>Respuesta modelo</h2>
+      <p id="rec-instruccion" class="nota">Toca cada idea que esté en tu texto, aunque la digas de otra forma.</p>
+      <div id="rec-modelo"></div>
+      <button type="button" id="rec-guardar" class="fuerte">Guardar mis apuntes</button>
     </div>
   </section>
 

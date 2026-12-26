@@ -56,7 +56,9 @@
     const porEnsenar = sinPresentar(vivos, eventos);
     let cupo = (banco.formulasNuevasPorDia ?? 3) - eventos.filter(e => e.tipo === 'leccion' && e.motivo === 'nueva' && e.formula && dia(e.hora) === hoy).length;
     const conFormula = new Set(vivos.filter(c => c.formula).map(c => c.id));
-    let cupoNuevas = (banco.nuevasPorDia ?? 15) - [...est.values()].filter(s => dia(s.primera) === hoy).length;
+    // Los porqués de un concepto por pasos no gastan el cupo de temas nuevos.
+    const porques = new Set(vivos.filter(c => c.recorrido).map(c => c.id));
+    let cupoNuevas = (banco.nuevasPorDia ?? 15) - [...est].filter(([id, s]) => dia(s.primera) === hoy && !porques.has(id)).length;
     let aplazadas = 0;
     const cabe = c => { if (!porEnsenar.has(c.id) || !conFormula.has(c.id)) return true; if (cupo > 0) { cupo--; return true; } aplazadas++; return false; };
     const repasos = vivos.filter(c => est.has(c.id) && dia(est.get(c.id).carta.due) <= hoy).sort((a, b) => valor(b) - valor(a)), pendientes = [...repasos];
@@ -66,7 +68,7 @@
     const atasco = repasos.length + repasados > maximo;
     if (atasco) cupoNuevas = 0;
     repasos.splice(Math.max(0, maximo - repasados));
-    const deExamen = new Set(vivos.filter(c => c.tras).map(c => c.id));
+    const deExamen = new Set(vivos.filter(c => c.tras && !c.recorrido).map(c => c.id));
     const cupoExamen = (banco.examenPorDia ?? EXAMEN_AL_DIA) - [...est].filter(([id, s]) => deExamen.has(id) && dia(s.primera) === hoy).length;
     const sinVer = vivos.filter(c => !est.has(c.id)), subidas = sinVer.filter(c => c.tras);
     if (subidas.length > cupoExamen) aplazadas++;

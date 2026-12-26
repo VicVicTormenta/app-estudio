@@ -102,8 +102,8 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #tecnico{margin-top:28px;border-top:1px solid var(--linea)}summary{padding:14px 0;min-height:48px;color:var(--gris);cursor:pointer}
 .bloque b,#cuenta b{flex:none;white-space:nowrap}
 
-#prueba{margin-top:22px;padding-top:4px;border-top:1px solid var(--linea);display:grid;gap:10px}#prueba p,#entrega p,#nota p{margin:0}
-#examen .cabecera{align-items:center;gap:16px;margin-bottom:-8px;font-size:15px}#ex-cuenta{flex:1}.cabecera .enlace{flex:none;padding:0;color:var(--azul2)}
+.aparte{margin-top:22px;padding-top:4px;border-top:1px solid var(--linea);display:grid;gap:10px}.aparte p,#entrega p,#nota p{margin:0}
+#examen .cabecera,#recorrido .cabecera{align-items:center;gap:16px;margin-bottom:-8px;font-size:15px}#ex-cuenta{flex:1}.cabecera .enlace{flex:none;padding:0;color:var(--azul2)}
 #ex-enunciado{outline:0}#ex-figura:empty{display:none}
 .opciones button{justify-content:flex-start;gap:12px;font-size:17px}.opciones button span,.opcion span:nth-child(2){flex:1}.opciones b{flex:none;color:var(--azul2)}.opciones .nose{min-height:48px;border-style:dashed}
 #ex-duda{min-height:46px}#ex-duda[aria-pressed=true]{background:light-dark(#f6dfa6,#5c4710)}#ex-duda:disabled,#ex-antes:disabled{opacity:.45}
@@ -122,3 +122,8 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #conexion{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px;font-size:15px}#conexion .enlace{flex:none}#conexion.mal{border:2px solid var(--mal);border-radius:10px;padding:10px 12px;font-weight:600}
 #unir{margin:4px 0;font-weight:600}.siglas{border-top:1px solid var(--linea);margin-top:12px;padding-top:8px}.siglas p{margin:4px 0;font-size:15px}#sin-unir[hidden],#otro-paso[hidden]{display:none}
 #aviso:empty{display:none}#paso-formula .fila{justify-content:flex-end}
+#recorrido h1{outline:0;margin:0}#recorrido h2{margin:0}#recorrido p{margin:0}#rec-paso,#rec-escribir,#rec-comparar,.explica,#rec-modelo{display:grid;gap:12px}.explica:empty{display:none}
+#rec-paso[hidden],#rec-escribir[hidden],#rec-comparar[hidden]{display:none}#rec-encargo{font-weight:500}#rec-guion{margin:0;padding-left:1.2em}#rec-mio{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tecla);border-radius:10px;padding:12px}
+#rec-modelo button,#rec-modelo div{display:grid;grid-template-columns:1.5em 1fr;gap:8px;text-align:left;border:2px solid var(--linea);border-radius:10px;background:var(--bg);color:var(--ink);font:500 17px/1.4 system-ui,Roboto,sans-serif;padding:12px}
+#rec-modelo b{display:block}#rec-modelo i{font-style:normal;font-weight:700;color:var(--bien)}#rec-modelo [aria-pressed=true]{border-color:var(--bien);background:light-dark(#dff3e6,#123c25)}
+#rec-opciones .ok{border-color:var(--bien);background:light-dark(#dff3e6,#123c25)}#rec-opciones .no{border-color:var(--mal);background:light-dark(#fbe4e2,#4a1c19)}#rec-cuenta{flex:1}
