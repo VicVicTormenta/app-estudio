@@ -64,9 +64,10 @@ for (const c of banco.conceptos) { ok(enPlan.filter(b => b === c.bloque).length 
 // Dos niveles: la de examen se abre con dos días seguros de su tema, tres nuevas al día como mucho.
 const pasosDe = (banco.recorridos || []).flatMap(r => r.pasos);
 for (const p of pasosDe) { const c = banco.conceptos.find(c => c.id === p.pregunta); ok(c && c.recorrido && c.tras === 'recorrido' && p.modelo && c.explicacion.dibujo && c.fuente.length && c.variantes.length === 3 && c.variantes.every(v => v.falsas.length === 2 && v.falsas.every(f => f.porque)), p.pregunta + ' paso completo'); }
-{ const c = banco.conceptos.filter(c => c.recorrido), h = new Date(), ayer = new Date(h - 864e5), ev = c.map(c => ({ tipo: 'respuesta', modo: 'opciones', pregunta: c.id, acierto: true, seguro: false, ayuda: true, enunciado: 'x', variante: 0, hora: ayer.toISOString() }));
+{ const c = banco.conceptos.filter(c => c.recorrido).slice(0, 15), h = new Date(), ayer = new Date(h - 864e5), ev = c.map(c => ({ tipo: 'respuesta', modo: 'opciones', pregunta: c.id, acierto: true, seguro: false, ayuda: true, enunciado: 'x', variante: 0, hora: ayer.toISOString() }));
   ok(!Repaso.sesion(banco, [], h, 15).vivos.some(x => x.recorrido), 'los porqués, cerrados antes del recorrido'); ok(Repaso.sesion(banco, ev, h, 15).repasos === c.length, 'los porqués vuelven al día siguiente');
   ok(Repaso.sesion(banco, ev.map(e => ({ ...e, hora: h.toISOString() })), h, 15).nuevas === Repaso.sesion(banco, [], h, 15).nuevas, 'no quitan temas nuevos'); }
+for (const m of banco.mapas || []) { for (const id of m.partes) ok(banco.recorridos.some(r => r.id === id), 'parte ' + id); for (const id of m.final) { const c = banco.conceptos.find(c => c.id === id); ok(c && c.final && pasosDe.some(p => p.pregunta === c.base) && c.variantes.length === 2 && c.variantes.every(v => v.falsas.length === 2 && v.falsas.every(f => f.porque)), id + ' final completa'); } }
 const deEx = banco.conceptos.filter(c => c.tras && !c.recorrido), esEx = c => !!c.tras && !c.recorrido;
 for (const c of deEx) { ok(banco.conceptos.some(b => b.id === c.tras && !b.tras), c.id + ' sin tema'); ok(c.variantes.length === 2 && c.variantes.every(v => v.explica && !v.escribe && v.falsas.length === 2) && c.fuente.length, c.id + ' completa'); }
 ok(!Repaso.sesion(banco, [], new Date(t0), 15).vivos.some(esEx), 'nivel examen cerrado al empezar');

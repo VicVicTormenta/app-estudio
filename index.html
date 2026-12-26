@@ -31,7 +31,6 @@
       <h2 id="guiado-titulo"></h2>
       <p id="guiado-nota"></p>
       <button type="button" id="ir-guiado" class="suave"></button>
-      <button type="button" id="ver-apuntes" class="suave" hidden>Ver mis apuntes</button>
     </div>
     <div id="prueba" class="aparte" hidden>
       <h2 id="prueba-titulo"></h2>
@@ -118,6 +117,15 @@
     </div>
   </section>
 
+  <section id="mapa" hidden>
+    <button type="button" id="mapa-volver" class="enlace">Volver al inicio</button>
+    <h1 id="mapa-titulo" tabindex="-1"></h1>
+    <div id="mapa-resumen"></div>
+    <div id="mapa-partes"></div>
+    <div id="mapa-final"></div>
+    <details id="mapa-fuera"><summary>Lo que he dejado fuera</summary><p>Son casos muy raros en un examen de baja tensión:</p><ul></ul><p id="mapa-alcance"></p></details>
+  </section>
+
   <section id="recorrido" hidden>
     <div class="fila cabecera"><b id="rec-cuenta"></b><button type="button" id="rec-salir" class="enlace">Salir</button></div>
     <div id="rec-avance" class="avance"><span></span></div>
@@ -125,6 +133,10 @@
     <div id="rec-paso">
       <p id="rec-pregunta"></p>
       <div id="rec-opciones" class="opciones"></div>
+      <div id="rec-confianza" class="fila" hidden>
+        <button type="button" id="rec-dudo" class="suave">Respondo con dudas</button>
+        <button type="button" id="rec-seguro" class="fuerte">Estoy seguro</button>
+      </div>
       <div id="rec-explica" class="explica" role="status"></div>
       <button type="button" id="rec-seguir" class="fuerte">Siguiente paso</button>
     </div>

@@ -83,7 +83,7 @@
   $('mas').addEventListener('click', () => empezar(false, true));
 
   const PASOS = ['leccion', 'eleccion', 'formula', 'datos', 'resultado', 'escribir', 'opciones', 'final'];
-  function muestra(s) { for (const x of ['inicio', 'pregunta', 'cierre', 'examen', 'entrega', 'nota', 'recorrido']) $(x).hidden = x !== s; }
+  function muestra(s) { for (const x of ['inicio', 'pregunta', 'cierre', 'examen', 'entrega', 'nota', 'recorrido', 'mapa']) $(x).hidden = x !== s; }
   function paso(p) {
     for (const x of PASOS) $('paso-' + x).hidden = x !== p;
     $('confianza').hidden = p !== 'resultado';
@@ -559,55 +559,131 @@
   const idConcepto = id => banco.conceptos.find(c => c.id === id);
   const apunte = (r, ev) => ev.filter(e => e.tipo === 'apunte' && e.recorrido === r.id).sort((a, b) => a.hora < b.hora ? 1 : -1)[0];
   const hechos = (r, ev) => r.pasos.filter(p => ev.some(e => e.tipo === 'respuesta' && e.pregunta === p.pregunta)).length;
+  const terminada = (r, ev) => r.encargo ? !!apunte(r, ev) : hechos(r, ev) === r.pasos.length;
+  const partesDe = m => m.partes.map(id => banco.recorridos.find(r => r.id === id));
+  const puntosDe = m => [...m.datos, ...partesDe(m).flatMap(r => r.pasos)];
   function pintarGuiado(ev) {
-    const r = banco.recorridos?.[0], vale = r && r.pasos.every(p => idConcepto(p.pregunta));
+    const m = banco.mapas?.[0], vale = m && puntosDe(m).every(p => idConcepto(p.pregunta)) && m.final.every(idConcepto);
     $('guiado').hidden = !vale;
     if (!vale) return;
-    const listo = apunte(r, ev), n = hechos(r, ev);
-    $('guiado-titulo').textContent = 'Por pasos: ' + r.titulo;
-    $('guiado-nota').textContent = listo ? 'Ya tienes tus apuntes. Los porqués van saliendo en los repasos.'
-      : n ? `Llevas ${n} de ${r.pasos.length} pasos.` : `${r.pasos.length} pasos y al final lo explicas tú. Unos ${r.minutos} minutos, y puedes salir a medias.`;
-    $('ir-guiado').textContent = listo ? 'Repetirlo desde el principio' : n ? 'Seguir' : 'Empezar los pasos';
-    $('ver-apuntes').hidden = !listo;
+    const puntos = puntosDe(m), n = puntos.filter(p => ev.some(e => e.tipo === 'respuesta' && e.pregunta === p.pregunta)).length;
+    $('guiado-titulo').textContent = 'Por pasos: ' + m.titulo;
+    $('guiado-nota').textContent = n ? `Has visto ${n} de los ${puntos.length} puntos que te pueden preguntar.` : `${puntos.length} puntos que te pueden preguntar, en partes cortas.`;
+    $('ir-guiado').textContent = n ? 'Seguir con este concepto' : 'Abrir este concepto';
   }
+
+  // El mapa del concepto: todo lo preguntable, qué parte está vista y las preguntas finales.
+  const ESTADO = { sabida: ['k1', 'te lo sabes'], vista: ['k2', 'en estudio'], nueva: ['k0', 'sin ver'] };
+  // Las respuestas de la vuelta en curso y la última vuelta terminada.
+  function vueltas(m, ev) {
+    const o = ev.filter(e => e.recorrido === m.id && (e.tipo === 'final' || e.tipo === 'final-fin')).sort((a, b) => a.hora < b.hora ? -1 : 1);
+    const fines = o.filter(e => e.tipo === 'final-fin'), ult = fines.at(-1);
+    return { n: fines.length, ult, ahora: o.filter(e => e.tipo === 'final' && (!ult || e.hora > ult.hora)) };
+  }
+  async function verMapa(destino) {
+    const m = banco.mapas[0], ev = Repaso.corregidos(banco, await E.eventos()), est = Repaso.sesion(banco, ev, new Date(), TOPE).est, partes = partesDe(m), puntos = puntosDe(m);
+    const como = id => est.get(id)?.sabida ? 'sabida' : ev.some(e => e.tipo === 'respuesta' && e.pregunta === id) ? 'vista' : 'nueva', cuenta = k => puntos.filter(p => como(p.pregunta) === k).length;
+    const trozos = Object.keys(ESTADO).map(k => [cuenta(k), ESTADO[k][1], ESTADO[k][0]]);
+    $('mapa-titulo').textContent = m.titulo;
+    $('mapa-resumen').replaceChildren(crea('p', `${puntos.length} puntos preguntables, ${puntos.length - cuenta('nueva')} vistos`, 'cifra'), barra(puntos.length, trozos), leyenda(trozos));
+    // Lo ya visto se puede abrir para releerlo; lo demás no enseña nada antes de contestarlo.
+    const punto = (id, nombre) => {
+      const k = como(id), li = crea('li'), marca = crea('i', '', ESTADO[k][0]);
+      if (k === 'nueva') { const d = crea('div'); d.append(marca, nombre); li.append(d); return li; }
+      const d = crea('details'), t = crea('summary'), c = idConcepto(id), e = c.explicacion; t.append(marca, nombre); d.append(t); li.append(d);
+      d.addEventListener('toggle', () => { if (d.open && d.childElementCount === 1) { const x = crea('div', '', 'explica'); x.append(...(e.dibujo ? [dibujo(e.dibujo, {})] : []), crea('p', e.texto), ...(e.tabla ? [tabla(e.tabla, {})] : []), ...ampliacion(c)); d.append(x); } });
+      return li;
+    };
+    const boton = (t, clase, f) => { const b = crea('button', t, clase); b.type = 'button'; b.addEventListener('click', f); return b; };
+    const pendiente = partes.find(r => !terminada(r, ev));
+    $('mapa-partes').replaceChildren(...partes.map((r, i) => {
+      const d = crea('div', '', 'parte'), l = crea('ul'), n = hechos(r, ev), listo = terminada(r, ev), datos = m.datos.filter(x => x.donde === r.id);
+      l.append(...[...r.pasos, ...datos].map(p => punto(p.pregunta, p.nombre)));
+      d.append(crea('h2', `${i + 1}. ${r.parte}`), crea('p', `${r.nivel}. ${listo ? 'Hecha.' : n ? `Llevas ${n} de ${r.pasos.length} pasos.` : `Unos ${r.minutos} minutos.`}`, 'nota'), l);
+      if (!listo) d.append(boton(n ? 'Seguir esta parte' : 'Empezar esta parte', r === pendiente ? 'fuerte' : 'suave', () => empezarRec(r)));
+      else {
+        const f = crea('div', '', 'fila'); if (r.encargo) f.append(boton('Mis apuntes', 'suave', () => verApuntes(r)));
+        f.append(boton('Repetirla', 'suave', () => empezarRec(r))); d.append(f);
+      }
+      return d;
+    }));
+    const v = vueltas(m, ev), abierta = partes.filter(r => r.nivel === 'Imprescindible').every(r => hechos(r, ev) === r.pasos.length), nuevos = m.final.filter(id => como(id) !== 'nueva'), N = m.final.length;
+    const b = boton(v.ahora.length ? `Seguir: ${v.ahora.length} de ${N}` : v.n ? 'Repetirlas con otros enunciados' : 'Empezar las preguntas', abierta && !v.n ? 'fuerte' : 'suave', () => empezarFinal(m)); b.disabled = !abierta; b.id = 'ir-final';
+    $('mapa-final').replaceChildren(crea('h2', 'Preguntas de nivel examen'),
+      crea('p', abierta ? `${N} preguntas que mezclan lo anterior. Las que falles o contestes con dudas se quedan como pasos nuevos y vuelven en los repasos.` : `${N} preguntas que no has visto. Se abren al terminar los pasos de las partes imprescindibles.`, 'nota'),
+      ...(v.ult ? [crea('p', `Última vez: ${v.ult.seguras} de ${N} bien y seguro${v.ult.dudas ? `, ${v.ult.dudas} con dudas` : ''}${v.ult.mal ? `, ${v.ult.mal} mal` : ''}.`, 'cifra')] : []), b);
+    if (nuevos.length) { const l = crea('ul'); l.append(...nuevos.map(id => punto(id, idConcepto(id).nombre))); $('mapa-final').append(crea('h2', 'Pasos nuevos por tus fallos'), l); }
+    $('mapa-fuera').querySelector('ul').replaceChildren(...m.fuera.map(t => crea('li', t))); $('mapa-alcance').textContent = m.alcance;
+    muestra('mapa');
+    if (destino === 'final') $('mapa-final').scrollIntoView(); else window.scrollTo(0, 0);
+    $('mapa-titulo').focus({ preventScroll: true });
+  }
+  $('ir-guiado').addEventListener('click', () => verMapa());
+  $('mapa-volver').addEventListener('click', pintarInicio);
   function parteRec(x) {
     for (const y of ['paso', 'escribir', 'comparar']) $('rec-' + y).hidden = y !== x;
     muestra('recorrido'); window.scrollTo(0, 0); $('rec-titulo').focus({ preventScroll: true });
   }
   const avanceRec = (texto, n) => { $('rec-cuenta').textContent = texto; $('rec-avance').firstElementChild.style.transform = `scaleX(${n / (rec.r.pasos.length + 1)})`; };
-  $('ir-guiado').addEventListener('click', async () => {
-    const ev = await E.eventos(), r = banco.recorridos[0], repite = !!apunte(r, ev);
-    rec = { r, repite, i: 0, inicio: Date.now() };
+  async function empezarRec(r) {
+    const ev = await E.eventos(), repite = terminada(r, ev);
+    rec = { r, repite, i: 0 };
     if (!repite) while (rec.i < r.pasos.length && ev.some(e => e.tipo === 'respuesta' && e.pregunta === r.pasos[rec.i].pregunta)) rec.i++;
     pasoRec();
-  });
-  function pasoRec() {
+  }
+  // Preguntas finales: sin pasos previos a la vista, con dudas o seguro, y cada vuelta con otro enunciado.
+  async function empezarFinal(m) {
+    const v = vueltas(m, await E.eventos()), ya = new Map(v.ahora.map(e => [e.pregunta, e]));
+    rec = { m, final: true, vuelta: v.n, i: 0, r: { id: m.id, pasos: P.mezcla(m.final.filter(id => !ya.has(id))).map(id => ({ pregunta: id, nombre: 'Nivel examen' })) }, hechas: [...ya.values()] };
+    rec.total = m.final.length; pasoRec();
+  }
+  async function cerrarFinal() {
+    const h = rec.hechas, bien = h.filter(e => e.acierto && e.seguro).length, dudas = h.filter(e => e.acierto && !e.seguro).length;
+    await registrar('final-fin', { recorrido: rec.m.id, vuelta: rec.vuelta, seguras: bien, dudas, mal: h.length - bien - dudas });
+    await verMapa('final'); sincronizar('preguntas finales');
+  }
+  async function pasoRec() {
     const { r, i } = rec, p = r.pasos[i];
-    if (!p) return escribirRec();
-    const c = idConcepto(p.pregunta), v = c.variantes[0], opciones = [...P.mezcla([{ t: v.correcta, ok: true }, ...v.falsas]), { t: 'No lo sé', nose: true }];
-    rec.inicio = Date.now();
-    avanceRec(`Paso ${i + 1} de ${r.pasos.length}`, i);
+    if (!p) { if (rec.final) return cerrarFinal(); if (r.encargo) return escribirRec(); await verMapa(); return sincronizar('concepto por pasos'); }
+    const c = idConcepto(p.pregunta), k = rec.final ? rec.vuelta % c.variantes.length : 0, v = c.variantes[k], opciones = [...P.mezcla([{ t: v.correcta, ok: true }, ...v.falsas]), { t: 'No lo sé', nose: true }];
+    rec.inicio = Date.now(); rec.variante = k;
+    if (rec.final) { const n = rec.hechas.length; avanceRec(`Pregunta ${n + 1} de ${rec.total}`, 0); $('rec-avance').firstElementChild.style.transform = `scaleX(${n / rec.total})`; }
+    else avanceRec(`Paso ${i + 1} de ${r.pasos.length}`, i);
     $('rec-titulo').textContent = p.nombre; $('rec-pregunta').textContent = v.enunciado;
-    $('rec-explica').replaceChildren(); $('rec-seguir').hidden = true;
+    $('rec-explica').replaceChildren(); $('rec-seguir').hidden = $('rec-confianza').hidden = true;
     $('rec-opciones').replaceChildren(...opciones.map(o => {
       const b = crea('button', '', o.nose ? 'nose' : ''); b.type = 'button'; b.append(crea('span', o.t));
-      b.addEventListener('click', () => contestaRec(c, v, opciones, o));
+      b.addEventListener('click', () => {
+        if (!rec.final || o.nose) return contestaRec(c, v, opciones, o, false);
+        for (const x of $('rec-opciones').children) x.setAttribute('aria-pressed', x === b);
+        $('rec-confianza').hidden = false;
+        $('rec-dudo').onclick = () => contestaRec(c, v, opciones, o, false); $('rec-seguro').onclick = () => contestaRec(c, v, opciones, o, true);
+      });
       return b;
     }));
     parteRec('paso');
   }
-  async function contestaRec(c, v, opciones, o) {
+  async function contestaRec(c, v, opciones, o, seguro) {
+    $('rec-confianza').hidden = true;
     [...$('rec-opciones').children].forEach((b, k) => {
       const x = opciones[k]; b.disabled = true;
       if (x.ok) { b.className = 'ok'; b.append('✓'); } else if (x === o && !o.nose) { b.className = 'no'; b.append('✗'); }
     });
     const e = c.explicacion;
     $('rec-explica').replaceChildren(...(o.porque ? [crea('p', o.porque, 'tuyo')] : []), dibujo(e.dibujo, {}), crea('p', e.texto), ...ampliacion(c));
-    $('rec-seguir').textContent = rec.i + 1 < rec.r.pasos.length ? 'Siguiente paso' : 'Ahora explícalo tú';
+    $('rec-seguir').textContent = rec.i + 1 < rec.r.pasos.length ? (rec.final ? 'Siguiente' : 'Siguiente paso') : rec.final ? 'Ver el resultado' : rec.r.encargo ? 'Ahora explícalo tú' : 'Terminar';
     $('rec-seguir').hidden = false;
+    if (rec.final) {
+      const dato = { recorrido: rec.m.id, vuelta: rec.vuelta, pregunta: c.id, variante: rec.variante, enunciado: v.enunciado, elegida: o.t, correcta: v.correcta, acierto: !!o.ok, seguro, segundos: Math.round((Date.now() - rec.inicio) / 1000) };
+      rec.hechas.push(dato);
+      const b = $('rec-explica'); b.prepend(crea('p', o.ok ? (seguro ? 'Correcto' : 'Correcto, pero con dudas: pasa a los repasos') : 'No es correcto: pasa a los repasos', 'tuyo ' + (o.ok ? 'bien' : 'mal')));
+      await registrar('final', dato);
+      // Bien y seguro no necesita más; lo demás entra en el repaso.
+      if (o.ok && seguro) return;
+    }
     await registrar('respuesta', {
-      pregunta: c.id, rev: c.rev, modo: 'opciones', variante: 0, enunciado: v.enunciado, seDeduce: false, opciones: opciones.filter(x => !x.nose).map(x => x.t), elegida: o.t, correcta: v.correcta,
-      acierto: !!o.ok, seguro: false, fallo: o.tipo ?? null, ayuda: true, recorrido: rec.r.id, segundos: Math.round((Date.now() - rec.inicio) / 1000), libre: rec.repite, repeticion: false
+      pregunta: c.id, rev: c.rev, modo: 'opciones', variante: rec.variante, enunciado: v.enunciado, seDeduce: false, opciones: opciones.filter(x => !x.nose).map(x => x.t), elegida: o.t, correcta: v.correcta,
+      acierto: !!o.ok, seguro: false, fallo: o.tipo ?? null, ayuda: true, recorrido: rec.r.id, final: !!rec.final, segundos: Math.round((Date.now() - rec.inicio) / 1000), libre: !!rec.repite, repeticion: false
     });
   }
   $('rec-seguir').addEventListener('click', () => { rec.i++; pasoRec(); });
@@ -642,22 +718,22 @@
     parteRec('comparar');
   }
   $('rec-guardar').addEventListener('click', async () => {
-    if (rec.viendo) return pintarInicio();
+    if (rec.viendo) return verMapa();
     const faltan = rec.r.pasos.map(p => p.pregunta).filter(x => !rec.puestas.has(x));
     await registrar('apunte', { recorrido: rec.r.id, texto: rec.texto, puestas: [...rec.puestas], faltan, guion: rec.guion, repite: rec.repite, segundos: Math.round((Date.now() - rec.inicio) / 1000) });
     await E.ponerAjuste(borradorRec(), '');
-    await pintarInicio(); sincronizar('concepto por pasos');
+    await verMapa(); sincronizar('concepto por pasos');
   });
-  $('ver-apuntes').addEventListener('click', async () => {
-    const r = banco.recorridos[0], a = apunte(r, await E.eventos());
+  async function verApuntes(r) {
+    const a = apunte(r, await E.eventos());
     rec = { r, viendo: true };
     avanceRec('Mis apuntes', r.pasos.length + 1);
     $('rec-titulo').textContent = r.titulo; $('rec-mio').textContent = a.texto || 'Te quedaste en blanco. Puedes repetirlo cuando quieras.';
     $('rec-instruccion').hidden = true; $('rec-guardar').textContent = 'Volver';
     $('rec-modelo').replaceChildren(...r.pasos.map(p => { const d = crea('div'), s = crea('span'); s.append(crea('b', p.nombre), p.modelo); d.append(crea('i', a.puestas.includes(p.pregunta) ? '✓' : ''), s); return d; }));
     parteRec('comparar');
-  });
-  $('rec-salir').addEventListener('click', async () => { await pintarInicio(); sincronizar('concepto por pasos'); });
+  }
+  $('rec-salir').addEventListener('click', async () => { await verMapa(); sincronizar('concepto por pasos'); });
 
   // ---- Prueba de nivel: seguida, sin corregir hasta entregar, y aparte del repaso ----
   let ex = null, pos = 0, desde = 0;
