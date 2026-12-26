@@ -221,7 +221,9 @@
   <button type="button" id="enviar-ya" class="suave">Sincronizar ahora</button>
   <form id="form-clave">
     <label for="clave">Clave de envío</label>
-    <input id="clave" type="password" autocomplete="off" placeholder="github_pat_…">
+    <input id="clave-de" type="text" name="username" autocomplete="username" value="app-estudio" readonly tabindex="-1" aria-hidden="true">
+    <input id="clave" type="password" name="password" autocomplete="current-password" placeholder="github_pat_…">
+    <p class="nota">Si el navegador te ofrece guardarla como contraseña, acepta: así la pondrá solo si algún día se borran los datos de la app.</p>
     <button type="submit" class="fuerte">Guardar clave</button>
     <p id="aviso-clave" role="status"></p>
   </form>

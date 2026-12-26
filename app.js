@@ -888,6 +888,7 @@
   });
 
   // ---- Guardado, sincronización y estado ----
+  const fijo = async () => { try { return !!await navigator.storage?.persisted?.(); } catch { return false; } };
   const instalada = () => matchMedia('(display-mode: standalone)').matches;
   let ultimoError = '';
 
@@ -924,10 +925,25 @@
     if (sinc.otra) { const o = sinc.otra; sinc.otra = null; return sincronizar(o); }
   }
   const cuando = t => { const d = new Date(t), h = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); return (Repaso.dia(d) === Repaso.dia(new Date()) ? 'hoy' : 'el ' + d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })) + ' a las ' + h; };
+  // La clave se guarda por duplicado: si una de las dos copias desaparece, se repone con la otra.
+  const COPIA = 'app-estudio-clave';
+  const copia = v => { try { if (v) localStorage.setItem(COPIA, v); return localStorage.getItem(COPIA); } catch { return null; } };
+  async function cuidarClave() {
+    const clave = await E.ajuste('clave');
+    if (clave) { copia(clave); return 'puesta'; }
+    const otra = copia();
+    if (!otra) return 'falta';
+    await E.ponerAjuste('clave', otra);
+    return 'repuesta';
+  }
   // En la pantalla de inicio siempre se ve si este dispositivo comparte el avance con los demás.
   async function pintarConexion() {
     const clave = await E.ajuste('clave'), ult = await E.ajuste('ultimaSinc'), vez = ult ? ` Última vez al día: ${cuando(ult)}.` : '';
-    const [texto, boton, clase] = !clave ? ['Este dispositivo no está conectado: no ve lo que haces en los demás.', 'Poner la clave', 'mal']
+    // Sin clave: no es lo mismo un dispositivo nuevo que uno que ya la tenía.
+    const propias = !clave && (await E.eventos()).some(e => e.tipo === 'respuesta' && !e.dispositivo);
+    const sinClave = propias ? 'Falta la clave en este dispositivo. Tus respuestas siguen guardadas aquí y se enviarán cuando la pongas.'
+      : 'Este dispositivo no está conectado: no ve lo que haces en los demás.' + (/Android/.test(navigator.userAgent) && !instalada() ? ' Si ya habías puesto la clave, abre la app desde su icono, no desde un enlace.' : '');
+    const [texto, boton, clase] = !clave ? [sinClave, 'Poner la clave', 'mal']
       : !navigator.onLine ? ['Sin conexión. Lo que hagas se guarda aquí y se junta con lo demás al volver.' + vez, '', '']
       : sinc.total ? [`Trayendo lo que has hecho en otros dispositivos: ${sinc.hechos} de ${sinc.total}.`, '', '']
       : ultimoError ? [ultimoError + vez, /clave/i.test(ultimoError) ? 'Cambiar la clave' : 'Reintentar', 'mal']
@@ -952,6 +968,7 @@
       [lista && !!banco, 'Lista para usar sin conexión', lista && banco ? '' : banco ? 'Descargando la app.' : 'Faltan las preguntas.'],
       [sin, 'Abierta alguna vez sin conexión', sin ? '' : 'Pon el modo avión con el wifi apagado y ábrela.'],
       [!!clave, 'Clave de envío', clave ? 'Guardada en este dispositivo.' : 'Falta ponerla, abajo.'],
+      [await fijo(), 'Datos protegidos', await fijo() ? 'El navegador no los borrará para hacer sitio. Sí se borran si vacías tú los datos.' : 'Si falta espacio, el navegador podría borrarlos. Lo ya enviado no se pierde.'],
       [!pend && !!ult, pend ? `${pend} registros esperando a enviarse` : 'Todo enviado', ultimoError || (ult ? `Último envío: ${new Date(ult.hora).toLocaleString('es-ES')}, ${ult.origen}.` : 'Todavía no se ha enviado nada.')]
     ];
     $('estado').replaceChildren(...filas.map(([ok, t, s]) => {
@@ -1018,7 +1035,9 @@
       if (!c) throw new Error('Pega la clave');
       $('aviso-clave').textContent = 'Comprobando…';
       await E.comprobarClave(c);
-      await E.ponerAjuste('clave', c);
+      await E.ponerAjuste('clave', c); copia(c);
+      // Chrome pregunta si guardarla en el gestor de contraseñas, que sobrevive a un borrado de datos.
+      try { if (window.PasswordCredential) navigator.credentials.store(new PasswordCredential({ id: 'app-estudio', name: 'Clave de envío', password: c })).catch(() => {}); } catch { /* sin gestor de contraseñas */ }
       $('clave').value = ''; $('aviso-clave').textContent = ''; ultimoError = '';
       sincronizar('app abierta'); ver('estudiar');
     } catch (x) { $('aviso-clave').textContent = x instanceof TypeError ? 'Hace falta conexión para comprobar la clave' : x.message; }
@@ -1050,10 +1069,14 @@
 
   (async () => {
     navigator.serviceWorker?.register('sw.js', { updateViaCache: 'none' });
-    navigator.storage?.persist?.();
-    banco = await E.ajuste('banco') || null;
+    let clave;
+    try { clave = await cuidarClave(); banco = await E.ajuste('banco') || null; }
+    catch (e) { muestra('inicio'); $('saludo').textContent = 'No se puede leer lo guardado'; $('plan').textContent = `Cierra la app y vuelve a abrirla. No borres sus datos ni la desinstales. (${e?.name || 'error'})`; $('empezar').hidden = $('practicar').hidden = true; return; }
     await pintarInicio();
-    await registrar('apertura', {});
+    await Promise.race([navigator.storage?.persist?.(), new Promise(k => setTimeout(k, 1500))]).catch(() => {});
+    // Para saber qué ha pasado si vuelve a faltar algo.
+    const version = (await caches.keys().catch(() => [])).filter(k => k.startsWith('app-estudio-')).join();
+    await registrar('apertura', { clave, fijo: await fijo(), version, navegador: navigator.userAgentData?.brands?.map(b => b.brand + ' ' + b.version).join(', ') || navigator.userAgent });
     sincronizar('app abierta');
   })();
 }

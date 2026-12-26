@@ -151,6 +151,9 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await p.tap('#ir-progreso'); await p.fill('#clave', 'mala'); await p.tap('text=Guardar clave'); await p.waitForTimeout(200);
   ok(/no vale/.test(await p.textContent('#aviso-clave')), 'clave mala avisada');
   await p.fill('#clave', 'buena'); await p.tap('text=Guardar clave'); await p.waitForTimeout(600);
+  // Si se pierde la clave guardada, se repone sola con la copia; sin copia, avisa de que las respuestas siguen ahí.
+  await p.evaluate(() => Envio.ponerAjuste('clave', '')); await p.reload(); await p.waitForSelector('#inicio:visible'); await p.waitForFunction(async () => await Envio.ajuste('clave') === 'buena'); await p.waitForTimeout(400);
+  ok((await eventos(p)).some(e => e.tipo === 'apertura' && e.clave === 'repuesta') && /compartido/.test(await p.innerText('#conexion')), 'la clave se repone sola');
   await p.tap('#ir-estudiar'); ok(TODO || /tocan 10/.test(await p.textContent('#saludo')), 'banco descargado, tocan 10'); await foto(p, '0-inicio');
   await c.close(); s.closeAllConnections(); s.close();
 
