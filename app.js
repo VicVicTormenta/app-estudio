@@ -936,6 +936,14 @@
     await E.ponerAjuste('clave', otra);
     return 'repuesta';
   }
+  // Sin clave no se puede enviar nada: lo que hace falta para saber qué ha pasado se ve en pantalla.
+  async function pintarDiagnostico(clave) {
+    $('diagnostico').hidden = !!clave;
+    if (clave) return;
+    const suyas = (await E.eventos()).filter(e => !e.dispositivo && e.tipo !== 'apertura').length, v = (await caches.keys().catch(() => [])).map(k => k.match(/^app-estudio-v(\d+)$/)?.[1]).filter(Boolean).pop();
+    const cual = navigator.userAgentData?.brands?.filter(b => !/not.*brand|^chromium$/i.test(b.brand)).map(b => b.brand + ' ' + b.version).join(', ') || navigator.userAgent.match(/(SamsungBrowser|Firefox|EdgA?|OPR|Chrome)\/\d+/)?.[0].replace('/', ' ') || 'navegador desconocido';
+    $('diagnostico').textContent = `Datos para Claude: versión ${v || 'desconocida'}, abierta ${instalada() ? 'desde el icono' : 'en el navegador'}, ${cual}, ${suyas} registros guardados aquí, datos ${await fijo() ? 'protegidos' : 'sin proteger'}, ${await E.dispositivo()}.`;
+  }
   // En la pantalla de inicio siempre se ve si este dispositivo comparte el avance con los demás.
   async function pintarConexion() {
     const clave = await E.ajuste('clave'), ult = await E.ajuste('ultimaSinc'), vez = ult ? ` Última vez al día: ${cuando(ult)}.` : '';
@@ -948,6 +956,7 @@
       : sinc.total ? [`Trayendo lo que has hecho en otros dispositivos: ${sinc.hechos} de ${sinc.total}.`, '', '']
       : ultimoError ? [ultimoError + vez, /clave/i.test(ultimoError) ? 'Cambiar la clave' : 'Reintentar', 'mal']
       : ult ? [`Avance compartido con tus otros dispositivos. Comprobado ${cuando(ult)}.`, 'Actualizar', ''] : ['Conectando…', '', ''];
+    pintarDiagnostico(clave);
     const [t, b] = $('conexion').children;
     $('conexion').className = clase; if (t.textContent !== texto) t.textContent = texto;
     b.textContent = boton; b.hidden = !boton;
@@ -976,6 +985,7 @@
       d.append(crea('small', s)); li.append(crea('span', ok ? '✓' : '○', ok ? 'bien' : ''), d);
       return li;
     }));
+    $('pasar').hidden = !clave || /clave/.test(ultimoError);
     $('form-clave').hidden = !!clave && !/clave/.test(ultimoError);
 
     const falta = !clave || /clave/.test(ultimoError);
@@ -1030,12 +1040,15 @@
   }
   $('form-clave').addEventListener('submit', async e => {
     e.preventDefault();
-    const c = $('clave').value.trim();
+    // Al pegar puede venir con comillas, espacios o el texto de alrededor.
+    const pegado = $('clave').value.trim(), c = pegado.match(/github_pat_\w+|gh[a-z]_\w+/)?.[0] || pegado;
     try {
       if (!c) throw new Error('Pega la clave');
+      if (!/^[\w-]+$/.test(c)) throw new Error('Eso no parece la clave. Empieza por github_pat_ y no lleva espacios.');
       $('aviso-clave').textContent = 'Comprobando…';
       await E.comprobarClave(c);
-      await E.ponerAjuste('clave', c); copia(c);
+      await E.ponerAjuste('clave', c).catch(() => {}); copia(c);
+      if (await E.ajuste('clave') !== c) throw new Error('La clave vale, pero el móvil no deja guardarla. Mira si queda espacio libre y vuelve a intentarlo.');
       // Chrome pregunta si guardarla en el gestor de contraseñas, que sobrevive a un borrado de datos.
       try { if (window.PasswordCredential) navigator.credentials.store(new PasswordCredential({ id: 'app-estudio', name: 'Clave de envío', password: c })).catch(() => {}); } catch { /* sin gestor de contraseñas */ }
       $('clave').value = ''; $('aviso-clave').textContent = ''; ultimoError = '';
@@ -1043,6 +1056,19 @@
     } catch (x) { $('aviso-clave').textContent = x instanceof TypeError ? 'Hace falta conexión para comprobar la clave' : x.message; }
   });
   $('enviar-ya').addEventListener('click', () => sincronizar('botón'));
+  // Desde un dispositivo conectado: la clave en un código QR, solo texto, para no tener que mandarla por ningún sitio.
+  $('ver-qr').addEventListener('click', async () => {
+    const abrir = $('qr').hidden, clave = await E.ajuste('clave');
+    $('qr').hidden = !abrir; $('ver-qr').textContent = abrir ? 'Ocultar la clave' : 'Pasar la clave a otro dispositivo'; $('aviso-qr').textContent = '';
+    if (!abrir || !clave) return $('qr-dibujo').replaceChildren();
+    const c = qrcode(0, 'M'); c.addData(clave); c.make();
+    const n = c.getModuleCount(); let d = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (c.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
+    $('qr-dibujo').replaceChildren(dibujo(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 8} ${n + 8}"><rect x="0" y="0" width="${n + 8}" height="${n + 8}" fill="#fff"/><path fill="#000" d="${d}"/></svg>`, {}));
+  });
+  $('copiar-clave').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(await E.ajuste('clave')); $('aviso-qr').textContent = 'Copiada.'; } catch { $('aviso-qr').textContent = 'El navegador no ha dejado copiarla. Usa el código.'; }
+  });
 
   function ver(p) {
     if (p === 'progreso') dejarPregunta(); else desde = Date.now();
@@ -1076,7 +1102,8 @@
     await Promise.race([navigator.storage?.persist?.(), new Promise(k => setTimeout(k, 1500))]).catch(() => {});
     // Para saber qué ha pasado si vuelve a faltar algo.
     const version = (await caches.keys().catch(() => [])).filter(k => k.startsWith('app-estudio-')).join();
-    await registrar('apertura', { clave, fijo: await fijo(), version, navegador: navigator.userAgentData?.brands?.map(b => b.brand + ' ' + b.version).join(', ') || navigator.userAgent });
+    // Que un fallo al apuntar la apertura no impida juntar y enviar lo demás.
+    await registrar('apertura', { clave, fijo: await fijo(), version, navegador: navigator.userAgentData?.brands?.map(b => b.brand + ' ' + b.version).join(', ') || navigator.userAgent }).catch(() => {});
     sincronizar('app abierta');
   })();
 }

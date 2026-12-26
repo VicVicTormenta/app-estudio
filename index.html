@@ -23,6 +23,7 @@
     <h1 id="saludo"></h1>
     <p id="plan"></p>
     <div id="conexion"><span role="status"></span><button type="button" class="enlace"></button></div>
+    <p id="diagnostico" class="nota" hidden></p>
     <button type="button" id="empezar" class="fuerte">Empezar</button>
     <p id="mas-nota" hidden></p>
     <button type="button" id="mas" class="fuerte" hidden></button>
@@ -219,6 +220,15 @@
   <summary></summary>
   <ul id="estado"></ul>
   <button type="button" id="enviar-ya" class="suave">Sincronizar ahora</button>
+  <div id="pasar">
+    <button type="button" id="ver-qr" class="suave">Pasar la clave a otro dispositivo</button>
+    <div id="qr" hidden>
+      <p>En el móvil, abre la cámara o Google Lens, apunta al código y copia el texto. Después pégalo en la app, en «Poner la clave». No se lo enseñes a nadie.</p>
+      <div id="qr-dibujo"></div>
+      <button type="button" id="copiar-clave" class="suave">Copiar la clave aquí</button>
+      <p id="aviso-qr" role="status"></p>
+    </div>
+  </div>
   <form id="form-clave">
     <label for="clave">Clave de envío</label>
     <input id="clave-de" type="text" name="username" autocomplete="username" value="app-estudio" readonly tabindex="-1" aria-hidden="true">
@@ -251,6 +261,7 @@
 <script src="repaso.js"></script>
 <script src="preguntas.js"></script>
 <script src="examen.js"></script>
+<script src="qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

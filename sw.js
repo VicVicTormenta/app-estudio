@@ -1,7 +1,7 @@
 // Sube VERSION en cada cambio para que los dispositivos descarguen la app nueva.
-const VERSION = 'app-estudio-v15';
-const FICHEROS = ['./', 'index.html', 'estilo.css', 'formula.js', 'envio.js', 'fsrs.js', 'repaso.js', 'preguntas.js', 'examen.js', 'app.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
-importScripts('envio.js?v=15');
+const VERSION = 'app-estudio-v16';
+const FICHEROS = ['./', 'index.html', 'estilo.css', 'formula.js', 'envio.js', 'fsrs.js', 'repaso.js', 'preguntas.js', 'examen.js', 'qrcode.js', 'app.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
+importScripts('envio.js?v=16');
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(VERSION);
