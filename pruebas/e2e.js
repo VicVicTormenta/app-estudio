@@ -150,6 +150,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   ok(/no está conectado/.test(await p.innerText('#conexion')), 'inicio: sin conectar'); await foto(p, 's-sin-clave'); await p.locator('#conexion button').tap(); ok(await p.isVisible('#clave'), 'lleva a poner la clave');
   await p.tap('#ir-progreso'); await p.fill('#clave', 'mala'); await p.tap('text=Guardar clave'); await p.waitForTimeout(200);
   ok(/no vale/.test(await p.textContent('#aviso-clave')), 'clave mala avisada');
+  await p.waitForFunction(() => /versión \d/.test(document.querySelector('#diagnostico').textContent), null, { timeout: 5000 }).catch(() => {});
   ok(/versión \d+, abierta en el navegador, .*registros guardados aquí/.test(await p.evaluate(() => document.querySelector('#diagnostico').textContent)), 'diagnóstico sin clave: ' + await p.evaluate(() => document.querySelector('#diagnostico').textContent));
   await p.fill('#clave', '“una frase cualquiera…”'); await p.tap('text=Guardar clave'); await p.waitForTimeout(100); ok(/no parece la clave/.test(await p.textContent('#aviso-clave')), 'texto que no es la clave');
   await p.fill('#clave', 'buena'); await p.tap('text=Guardar clave'); await p.waitForTimeout(600);
