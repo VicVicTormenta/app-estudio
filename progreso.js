@@ -1,4 +1,4 @@
-// Mi progreso: tiempo, aciertos y temario, con gráficos hechos con cajas. Cada barra lleva su número o lo enseña al tocarla.
+// Mi progreso: tiempo y aciertos, con gráficos hechos con cajas. Cada barra lleva su número o lo enseña al tocarla.
 (function (g) {
   const Z = g.Tiempo;
   const crea = (t, clase, ...h) => { const e = document.createElement(t); if (clase) e.className = clase; e.append(...h.filter(x => x !== null && x !== undefined && x !== false)); return e; };
@@ -60,21 +60,9 @@
       atasco.length && parte('Lo que más se te resiste', crea('ul', 'lista', ...atasco.map(([c, x]) => crea('li', '', crea('span', '', c.nombre), crea('small', '', [x.mal && cuantos(x.mal, 'fallo', 'fallos'), x.duda && cuantos(x.duda, 'duda', 'dudas')].filter(Boolean).join(', '))))))].filter(Boolean);
   }
   const id = c => c.id;
-  function temario({ s, banco }) {
-    const plan = banco.temario || [], temas = banco.conceptos.filter(c => !c.tras), total = plan.reduce((a, b) => a + b.total, 0) || temas.length;
-    const cuenta = cs => { const vistos = cs.filter(c => s.est.has(c.id)); return { vistos: vistos.length, sab: vistos.filter(c => s.est.get(c.id).sabida).length, cerca: vistos.filter(c => !s.est.get(c.id).sabida && s.est.get(c.id).aciertos.length === 2).length }; };
-    const barra = (x, t) => { const b = crea('div', 'barra'); [[x.sab, 'k6'], [x.vistos - x.sab, 'k7']].forEach(([n, k]) => { if (n) { const i = crea('i', k); i.style.width = 100 * n / t + '%'; i.style.minWidth = '3px'; b.append(i); } }); return b; };
-    const x = cuenta(temas), examen = banco.conceptos.filter(c => c.tras && !c.recorrido), abiertas = examen.filter(c => s.vivos.includes(c)).length;
-    return [
-      crea('div', '', p(`${x.vistos} de ${total}`, 'grande'), p('temas empezados', 'nota')), barra(x, total),
-      crea('div', 'leyenda', crea('span', '', crea('i', 'k6'), `${x.sab} te los sabes`), crea('span', '', crea('i', 'k7'), `${x.vistos - x.sab} en estudio`), crea('span', '', crea('i', 'k0'), `${total - x.vistos} sin empezar`)),
-      p(`Un tema te lo sabes con tres aciertos seguros en días distintos.${x.cerca ? ` ${x.cerca === 1 ? 'A uno le' : `A ${x.cerca} les`} falta solo uno.` : ''} De momento hay preguntas escritas para ${temas.length} temas.`, 'nota'),
-      parte('Por bloques', ...plan.map(b => { const y = cuenta(temas.filter(c => b.bloques.includes(c.bloque))); return crea('div', 'bloque', crea('div', '', crea('span', '', b.nombre), crea('b', '', `${y.vistos} de ${b.total}`)), barra(y, b.total)); })),
-      examen.length && parte('Nivel examen', p(`${abiertas} de ${examen.length} abiertas. Cada una se abre con dos aciertos seguros de su tema, en días distintos.`))].filter(Boolean);
-  }
   let cual = 0;
   function pinta(caja, d) {
-    const vistas = [['Tiempo', tiempo], ['Aciertos', aciertos], ['Temario', temario]], dentro = crea('div', 'vista');
+    const vistas = [['Tiempo', tiempo], ['Aciertos', aciertos]], dentro = crea('div', 'vista');
     const bs = vistas.map(([t], i) => { const b = crea('button', '', t); b.type = 'button'; b.addEventListener('click', () => { cual = i; ve(); }); return b; });
     const ve = () => { bs.forEach((b, i) => b.setAttribute('aria-pressed', i === cual)); dentro.replaceChildren(...vistas[cual][1](d)); };
     caja.replaceChildren(crea('div', 'pestanas', ...bs), dentro); ve();

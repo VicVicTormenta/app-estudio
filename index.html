@@ -22,20 +22,6 @@
     <ol id="camino" hidden></ol>
     <p id="mas-nota" hidden></p>
     <button type="button" id="mas" class="suave" hidden></button>
-    <details id="otras" hidden>
-      <summary>Más cosas</summary>
-      <div id="guiado" class="aparte" hidden>
-        <h2 id="guiado-titulo"></h2>
-        <p id="guiado-nota"></p>
-        <button type="button" id="ir-guiado" class="suave"></button>
-      </div>
-      <div id="prueba" class="aparte" hidden>
-        <h2 id="prueba-titulo"></h2>
-        <p id="prueba-nota"></p>
-        <button type="button" id="ir-prueba" class="suave"></button>
-      </div>
-      <button type="button" id="practicar" class="suave">Practicar sin que cuente</button>
-    </details>
     <div id="conexion"><span role="status"></span><button type="button" class="enlace"></button></div>
     <p id="diagnostico" class="nota" hidden></p>
     <div class="pie"><button type="button" id="empezar" class="fuerte">Empezar</button></div>
@@ -124,7 +110,7 @@
   </section>
 
   <section id="mapa" hidden>
-    <button type="button" id="mapa-volver" class="enlace">Volver al inicio</button>
+    <button type="button" id="mapa-volver" class="enlace">‹ Temario</button>
     <h1 id="mapa-titulo" tabindex="-1"></h1>
     <div id="mapa-resumen"></div>
     <div id="mapa-partes"></div>
@@ -213,7 +199,7 @@
     <h2>Corrección</h2>
     <p class="nota">Toca una pregunta para ver la explicación.</p>
     <div id="nota-lista"></div>
-    <button type="button" id="nota-volver" class="suave">Volver al inicio</button>
+    <button type="button" id="nota-volver" class="suave">Volver a Progreso</button>
   </section>
 
   <section id="cierre" hidden>
@@ -237,9 +223,20 @@
   </section>
 </main>
 
+<main id="temario" hidden>
+  <button type="button" id="temario-volver" class="enlace" hidden>‹ Temario</button>
+  <h1 id="temario-titulo" tabindex="-1">Temario</h1>
+  <div id="temario-lista"></div>
+</main>
+
 <main id="progreso" hidden>
   <h1>Mi progreso</h1>
   <div id="graficos"></div>
+  <div id="prueba" class="aparte" hidden>
+    <h2 id="prueba-titulo"></h2>
+    <p id="prueba-nota"></p>
+    <button type="button" id="ir-prueba" class="suave"></button>
+  </div>
   <details id="tecnico">
   <summary></summary>
   <ul id="estado"></ul>
@@ -265,8 +262,19 @@
 </main>
 <nav id="nav">
   <button id="ir-estudiar" type="button" aria-current="page"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 9l7-6 7 6v8h-5v-5H8v5H3z"/></svg>Hoy</button>
-  <button id="ir-progreso" type="button"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 17v-6M10 17V4M16 17V8"/></svg>Mi progreso <span id="punto"></span></button>
+  <button id="ir-temario" type="button"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 4.5h14M3 10h14M3 15.5h14"/></svg>Temario</button>
+  <button id="ir-progreso" type="button"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 17v-6M10 17V4M16 17V8"/></svg>Progreso <span id="punto"></span></button>
 </nav>
+<dialog id="tema" aria-labelledby="tema-titulo">
+  <div class="fila"><h2 id="tema-titulo"></h2><button type="button" id="tema-cerrar" class="salir" aria-label="Cerrar"><svg aria-hidden="true" viewBox="0 0 22 22" class="equis"><path d="M4 4l14 14M18 4L4 18"/></svg></button></div>
+  <p id="tema-estado"></p>
+  <div id="tema-ficha" class="explica"></div>
+  <div id="tema-botones">
+    <button type="button" id="tema-pasos" class="fuerte">Estudiar por pasos</button>
+    <button type="button" id="tema-estudiar" class="suave">Estudiar ahora</button>
+    <button type="button" id="tema-leer" class="suave">Leer la ficha</button>
+  </div>
+</dialog>
 <dialog id="borrador" aria-label="Borrador">
   <div class="fila"><b>Borrador</b><button type="button" id="b-cerrar" class="enlace">Volver a la pregunta</button></div>
   <div id="b-arriba"><p id="b-enunciado"></p><div id="b-figura"></div><div id="b-lineas"></div></div>
@@ -292,6 +300,7 @@
 <script src="union.js"></script>
 <script src="tiempo.js"></script>
 <script src="progreso.js"></script>
+<script src="temario.js"></script>
 <script src="examen.js"></script>
 <script src="qrcode.js"></script>
 <script src="app.js"></script>

@@ -20,11 +20,11 @@ math{font-size:27px}
 p[role=status]:not(.dice){margin:0;color:var(--mal);min-height:1.45em}
 .teclado{margin-top:auto;display:grid;grid-template-columns:repeat(360,minmax(0,1fr));gap:5px 0}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--azul2);outline-offset:2px}
-.teclado button{grid-column:span 45;margin:0 1.5px;min-height:42px;border:0;border-radius:9px;background:var(--tecla);color:var(--ink);font:500 20px var(--letra);padding:0}
+.teclado button{grid-column:span 45;margin:0 1.5px;min-height:40px;border:0;border-radius:9px;background:var(--tecla);color:var(--ink);font:500 20px var(--letra);padding:0}
 .teclado button:active{background:var(--linea)}
 .teclado .v{background:light-dark(#cfe2f8,#1d416b);font-weight:650}
 .teclado .listo,.fuerte{background:var(--azul)!important;color:#fff!important}
-.teclado .n{grid-column:span 36}.teclado .v{grid-column:span 36}.teclado .listo{grid-column:span 135}.teclado .listo{font-size:16px}.teclado .largo{font-size:12.5px;letter-spacing:-.3px}
+.teclado .listo{grid-column:span 360}.teclado .borra{grid-column:span 90}.teclado .otras{font-size:14px;letter-spacing:-.3px}.teclado[data-hoja='1'] .h2,.teclado[data-hoja='2'] .h1{display:none}.teclado .listo{font-size:16px}.teclado .largo{font-size:12.5px;letter-spacing:-.3px}
 .fuerte,.suave{min-height:52px;border:0;border-radius:15px;font:600 17px var(--letra);padding:0 18px;width:100%}
 .suave{background:var(--tecla);color:var(--ink)}
 .fila{display:flex;gap:10px}
@@ -37,8 +37,8 @@ input,textarea{width:100%;font:18px var(--letra);padding:11px;border:1.5px solid
 #explicacion,#leccion{display:grid;gap:12px}
 #explicacion p,#leccion p{margin:0}
 .piezas{display:grid;gap:6px}
-.piezas div{display:grid;grid-template-columns:5.6em 1fr;gap:10px;align-items:center;background:var(--tecla);border-radius:9px;padding:9px 12px}
-.piezas b{font-size:19px}
+.piezas div{display:grid;grid-template-columns:fit-content(45%) 1fr;gap:10px;align-items:center;background:var(--tecla);border-radius:9px;padding:9px 12px}
+.piezas b{font-size:19px;min-width:4.7em}#leccion .piezas b{min-width:0}
 h1{font-size:24px;line-height:1.2;margin:4px 0 8px}h2{font-size:18px;margin:18px 0 0}
 #plan{margin:0 0 8px}
 #estado{list-style:none;margin:0 0 14px;padding:0}
@@ -147,7 +147,7 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #camino li:not(:last-child)::after{content:'';position:absolute;left:23px;top:58px;bottom:5px;width:4px;border-radius:2px;background:var(--linea)}
 #camino .ahora i{background:var(--azul);color:#fff;box-shadow:0 4px 0 var(--hondo)}#camino .hecho i{background:light-dark(#dff3e6,#123c25);color:var(--bien);box-shadow:none}
 #camino div{display:grid;align-content:center}#camino b{font-weight:600}#camino span{font-size:15px;color:var(--gris)}#camino .hecho b{font-weight:500;color:var(--gris)}
-#otras summary,#comentario summary{color:var(--azul2);font-size:15px;padding:10px 0;min-height:44px}#otras[open]{display:grid;gap:12px}#otras .aparte:first-of-type{margin-top:0}
+#comentario summary{color:var(--azul2);font-size:15px;padding:10px 0;min-height:44px}
 #conexion:not(.mal){margin:0;color:var(--gris);font-size:14px}
 #paso-final:not([hidden]) #veredicto{padding:12px 16px;border-radius:15px;background:light-dark(#fbe4e2,#4a1c19)}#paso-final #veredicto.bien{background:light-dark(#dff3e6,#123c25)}#siguiente{position:sticky;bottom:10px;z-index:2}
 .que{font-size:17px}.contexto{background:var(--suave2);border-radius:12px;padding:10px 14px;font-size:16px}.contexto b{font-weight:600}
@@ -177,3 +177,19 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 .lista{list-style:none;margin:0;padding:0}.lista li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--linea);font-size:16px}.lista small{flex:none;font-size:14px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #explicacion details[open]{display:grid;gap:12px}#explicacion summary{color:var(--azul2);font-size:16px;min-height:44px;padding:10px 0}
+/* Temario */
+#temario-volver{align-self:flex-start;padding:0;color:var(--azul2)}#temario-titulo{outline:0;margin:0 0 4px;font-size:29px}#temario-lista{display:grid;gap:14px}#temario-lista p{margin:0}
+.categorias{display:grid;margin-top:4px}.categoria{border:0;border-bottom:1px solid var(--linea);background:none;color:var(--ink);font:500 17px var(--letra);text-align:left;padding:15px 0;display:grid;gap:9px;align-content:start}.categoria>span{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.categoria b{font-weight:600}.categoria small{flex:none;color:var(--gris);font-size:15px}.categoria .barra{height:9px}.categoria:disabled{opacity:1;color:var(--gris)}
+.unidades{display:grid;gap:22px;margin-top:8px;align-items:start}.unidades .linea{align-items:baseline;margin:0}.unidades h2{margin:0;font-size:18px}.unidades .linea span{flex:none;color:var(--gris)}
+.temas button{width:100%;min-height:52px;border:0;border-bottom:1px solid var(--linea);background:none;color:var(--ink);font:400 17px/1.3 var(--letra);text-align:left;padding:9px 0;display:flex;align-items:center;gap:12px}.temas i{flex:none;width:14px;height:14px;border-radius:4px}.temas span{flex:1}.temas small{flex:none;background:light-dark(#e3effc,#1b3553);color:var(--azul2);border-radius:9px;padding:4px 10px;font-size:14px}
+#tema{width:100%;max-width:560px;max-height:88dvh;margin:auto auto 0;padding:16px 18px 18px;border:0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink);box-shadow:0 -6px 30px #0004;overflow-y:auto}#tema::backdrop{background:#0006}
+#tema[open]{display:grid;gap:12px}#tema h2{margin:0;font-size:20px;flex:1}#tema p{margin:0}#tema .fila{align-items:center}#tema .salir{margin:-6px -10px -6px 0}#tema-estado{color:var(--gris);font-size:16px}#tema-botones{display:grid;gap:12px;position:sticky;bottom:-18px;background:var(--bg);padding:6px 0 18px;margin-bottom:-18px}
+#tema table{border-collapse:collapse;width:100%;font-size:16px;text-align:center}#tema th,#tema td{border:1.5px solid var(--linea);padding:7px 4px}#tema th{background:var(--tecla)}#tema .grande math{font-size:30px}
+#mapa .fila button{padding:0 8px;font-size:16px}
+#rec-explica details[open]{display:grid;gap:12px}#rec-explica summary{color:var(--azul2);font-size:16px;min-height:44px;padding:10px 0}
+#nav{gap:4px;padding-inline:10px}#nav button{padding:0 6px}
+@media(min-width:900px){#temario,#progreso{max-width:960px}.categorias,.unidades{grid-template-columns:1fr 1fr;column-gap:44px}#graficos .vista{grid-template-columns:1fr 1fr;column-gap:44px;align-items:start}#temario-lista>.suave{max-width:420px}}
+#mapa{align-content:start}#mapa .linea{margin:0}
+#nav{max-width:none}#nav button{max-width:180px}#nav{justify-content:center}
+@media(min-width:900px){#graficos .vista>:not(section){grid-column:1/-1}}
+#pregunta:has(#paso-formula:not([hidden])){gap:8px}#pregunta:has(#paso-formula:not([hidden])) #enunciado{font-size:16.5px;line-height:1.35}

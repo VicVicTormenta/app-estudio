@@ -1,7 +1,8 @@
 // Uso: node pruebas/e2e.js ruta/a/preguntas.json [carpeta de capturas]
 // Con TODO=1, 2, 3 y 4 recorre en un día una cuarta parte de los conceptos cada vez, para revisar pantallas y respuestas escritas.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
-const A = path.join(__dirname, '..'), CAP = process.argv[3], banco = JSON.parse(fs.readFileSync(process.argv[2]));
+const A = path.join(__dirname, '..'), CAP = process.argv[3], banco = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').replace(/\u00a0/g, ' '));
+banco.mapas = []; // los temas por pasos y el temario se prueban en recorrido.js y temario.js
 const TOD = banco.conceptos;
 const TODO = +process.env.TODO || 0, PUERTO = 8123 + TODO;
 if (TODO) { banco.conceptos = banco.conceptos.filter((c, i) => !c.recorrido && i % 4 === TODO - 1); if (TODO === 1) banco.conceptos.push(...['codigo-colores', 'resistencia-de-un-receptor'].map(id => TOD.find(c => c.id === id)).filter(c => !banco.conceptos.includes(c))); banco.nuevasPorDia = banco.formulasNuevasPorDia = banco.examenPorDia = 99; for (const c of banco.conceptos) if (c.tras) c.tras = 'semilla'; }
@@ -27,7 +28,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       if (u.startsWith('/git/blobs/s')) return da(200, subidos[u.slice(12)]);
       return da(/contents/.test(u) && !subidos[u] ? 404 : 200);
     });
-    const p = c.pages()[0];
+    const p = llana(c.pages()[0]);
     p.setDefaultTimeout(4000);
     p.on('pageerror', e => ok(false, 'pageerror ' + e.message));
     p.on('console', m => { if (m.type() === 'error' && !/status of 4|ERR_/.test(m.text())) ok(false, 'consola ' + m.text()); });
@@ -37,17 +38,21 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: `${CAP}/${nombre}.png`, fullPage: true }); };
   // Lo que toca hoy, sin los minutos, que cambian con su ritmo.
   const plan = async p => (await p.innerText('#camino')).replace(/, unos \d+ min/g, '').replace(/\n+/g, ' ');
-  const otras = async (p, boton) => { if (!await p.isVisible(boton)) await p.tap('#otras summary'); await p.tap(boton); };
+  const prueba = async p => { await p.tap('#ir-progreso'); await p.tap('#ir-prueba'); await p.waitForSelector('#examen:visible'); };
+  // El espacio fijo entre número y unidad se compara como uno normal.
+  const llana = p => { for (const m of ['textContent', 'innerText']) { const f = p[m].bind(p); p[m] = async (...a) => (await f(...a))?.replace(/\u00a0/g, ' '); } return p; };
+  // Una tecla: si es una letra de la otra hoja, cambia de hoja.
+  const tecla = async (p, donde, x) => { const b = p.locator(`${donde} button`).filter({ hasText: new RegExp('^' + (x === '²' ? 'x²' : x.replace(/[()+]/g, '\\$&')) + '$') }); if (!await b.isVisible()) await p.locator(`${donde} .otras:visible`).tap(); await b.tap(); };
   const terminado = async p => /terminado/.test(await p.textContent('#saludo'));
-  const progreso = async p => { await p.tap('#ir-progreso'); await p.waitForTimeout(120); const t = []; for (const b of await p.locator('.pestanas button').all()) { await b.tap(); t.push(await p.innerText('#graficos .vista')); await foto(p, '9-progreso-' + t.length); ok(!/NaN|undefined/.test(t.at(-1)) && await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'progreso ' + t.length); } await p.tap('#ir-estudiar'); return t; };
+  const progreso = async p => { await p.tap('#ir-progreso'); await p.waitForTimeout(120); const t = []; for (const b of await p.locator('.pestanas button').all()) { await b.tap(); t.push(await p.innerText('#graficos .vista')); await foto(p, '9-progreso-' + t.length); ok(!/NaN|undefined/.test(t.at(-1)) && await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'progreso ' + t.length); } await p.tap('#ir-temario'); await p.waitForSelector('.categoria'); await p.waitForTimeout(150); t.push(await p.innerText('#temario-lista')); await p.tap('#ir-estudiar'); return t; };
   const eventos = p => p.evaluate(() => Envio.eventos());
   const pend = async p => (await eventos(p)).filter(e => !e.enviado).length;
-  const escribe = async (p, f) => { for (const x of f.split(' ').flatMap(t => /^\d+$/.test(t) ? [...t] : [t])) await p.locator('#teclado button').filter({ hasText: new RegExp('^' + (x === '²' ? 'x²' : x.replace(/[()+]/g, '\\$&')) + '$') }).tap(); };
+  const escribe = async (p, f) => { for (const x of f.split(' ').flatMap(t => /^\d+$/.test(t) ? [...t] : [t])) await tecla(p, '#teclado', x); };
   const concepto = async p => { const e = await p.textContent('#enunciado'); return banco.conceptos.find(c => c.variantes.some(v => new RegExp('^' + v.enunciado.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{[^}]+\}/g, '.+?') + '$').test(e))); };
   // Borrador: calcula sin letras, con letras, despejando y con el teclado físico, y no juzga nada.
   let probado = false;
   const borrador = async (p, boton, nombre) => {
-    const t = async f => { for (const x of f.split(' ')) await p.locator('#b-teclado button').filter({ hasText: new RegExp('^' + x.replace(/[()+]/g, '\\$&') + '$') }).tap(); };
+    const t = async f => { for (const x of f.split(' ')) await tecla(p, '#b-teclado', x); };
     const e = await p.textContent(boton === '#ex-borrador' ? '#ex-enunciado' : '#enunciado');
     await p.tap(boton); await p.waitForSelector('#borrador[open]');
     ok(await p.textContent('#b-enunciado') === e && await p.locator('#b-lienzo button').count() === 0, 'borrador en blanco con el enunciado');
@@ -72,7 +77,8 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     const leccion = await p.isVisible('#paso-leccion');
     if (leccion) { lecciones.push(c.id); await foto(p, 'l-' + c.id); ok(!(await p.isVisible('#enunciado')) && !/[{}]|undefined|NaN/.test(await p.innerText('#leccion')), 'lección: ' + c.id); await p.tap('#tapar'); if (c.formula) ok((await p.locator('#lienzo button').count()) === 0, 'lienzo vacío tras la lección'); }
     else if (c.tras) { ok(await p.isVisible('#paso-opciones') && await p.isVisible('#abrir-borrador') && await p.textContent('#pista') === 'Nivel examen', 'nivel examen directo: ' + c.id); if (!probado) { probado = true; await borrador(p, '#abrir-borrador', 'b-repaso'); } }
-    else await p.tap(c.formula ? '#con-formula' : '#con-opciones');
+    else if (await p.isVisible('#paso-eleccion')) await p.tap(c.formula ? '#con-formula' : '#con-opciones');
+    else ok(!c.formula && await p.isVisible('#paso-opciones'), 'el enunciado ya nombra las respuestas: ' + c.id);
     if (leccion && !c.formula) ok(await p.isVisible('#enunciado') && (await p.isVisible('#paso-escribir') || await p.isVisible('#paso-opciones')), 'tras la ficha se contesta: ' + c.id);
     if (!leccion && noSe && c.formula) { noSe = false; await p.tap('#no-la-se'); ok(await p.isVisible('#paso-leccion'), 'no me la sé'); await p.tap('#tapar'); }
     if (c.formula) {
@@ -81,7 +87,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       if (porPasos) { await escribe(p, c.pasos[0][1]); await p.tap('#otro-paso'); await escribe(p, c.pasos[1][1]); ok(await p.locator('#pasos button').count() === 1, 'paso apuntado'); await foto(p, 'p-' + c.id); }
       else await escribe(p, modo === 'mal' && mala ? mala.formula : c.id === 'resistencia-conductor' ? c.formula.replace('S', 's') : c.formula);
       if (sufijo) await foto(p, sufijo + '-2-formula');
-      ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720 + document.querySelector('#pasos').offsetHeight + 60 * !!document.querySelector('#pasos').offsetHeight && document.documentElement.scrollWidth <= 360), 'teclado cabe: ' + c.id);
+      ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720 + document.querySelector('#pasos').offsetHeight + 60 * !!document.querySelector('#pasos').offsetHeight && document.documentElement.scrollWidth <= 360), 'teclado cabe: ' + c.id + ' ' + await p.evaluate(() => document.documentElement.scrollHeight));
       await escribe(p, 'Listo');
       if (c.id === 'resistencia-conductor' && modo !== 'mal') { ok(/cambiado/.test(await p.textContent('#pista')), 'cambia la s por la S y lo dice'); await foto(p, 'u-4'); }
       if (porPasos && c.tipo === 'calculo') {
@@ -170,13 +176,13 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await c.close(); s.closeAllConnections(); s.close();
 
   // Sin conexión y con el servidor apagado: sesión entera.
-  const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = c.pages()[0]; p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto(`http://localhost:${PUERTO}/`); await p.waitForSelector('#empezar:visible'); return [c, p]; };
+  const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = llana(c.pages()[0]); p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto(`http://localhost:${PUERTO}/`); await p.waitForSelector('#empezar:visible'); return [c, p]; };
   [c, p] = await seguirSin();
   ok(TODO || /10 temas/.test(await plan(p)), 'abre sin conexión con las preguntas');
   // Prueba de nivel: sin conexión, con pausa y cierre a medias, y sin tocar el repaso.
   if (banco.examen && !TODO) {
     const ex = banco.examen, antes = await plan(p), ancho = () => p.evaluate(() => document.documentElement.scrollWidth <= 360);
-    await otras(p, '#ir-prueba'); await p.waitForSelector('#examen:visible');
+    await prueba(p);
     const vistas = [], cual = async () => { const e = await p.textContent('#ex-enunciado'); return ex.preguntas.find(x => x.enunciado === e); };
     const toca = async t => p.locator('#ex-opciones button').filter({ has: p.locator('span', { hasText: new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).tap();
     let alta = 0;
@@ -190,9 +196,9 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       else { await toca(x.opciones[i % 10 === 2 ? 1 : 0].t); if (i % 10 === 3) await p.tap('#ex-duda'); if (i === 3) await foto(p, 'n-elegida'); }
       ok(!/[✓✗]/.test(await p.innerText('#examen')), 'sin corregir');
       if (i === 12) {
-        await p.tap('#ex-pausa'); await p.waitForSelector('#inicio:visible'); ok(/12 de 40/.test(await p.textContent('#prueba-nota')), 'pausa: ' + await p.textContent('#prueba-nota')); await foto(p, 'n-pausa');
+        await p.tap('#ex-pausa'); await p.waitForSelector('#inicio:visible'); await p.tap('#ir-progreso'); await p.waitForTimeout(150); ok(/12 de 40/.test(await p.textContent('#prueba-nota')), 'pausa: ' + await p.textContent('#prueba-nota')); await foto(p, 'n-pausa'); await p.tap('#ir-estudiar'); await p.waitForTimeout(100);
         ok(await plan(p) === antes, 'la prueba no cambia lo que toca hoy');
-        await c.close(); [c, p] = await seguirSin(); await otras(p, '#ir-prueba'); await p.waitForSelector('#examen:visible');
+        await c.close(); [c, p] = await seguirSin(); await prueba(p);
         ok((await cual()).id === vistas[5], 'al volver, va a la que quedó en blanco'); await p.tap('#ex-todas'); await foto(p, 'n-entrega'); await p.locator('#casillas button').nth(12).tap();
         ok((await cual()).id === x.id && await p.locator('#ex-opciones [aria-pressed=true]').count() === 1, 'mismo orden y respuesta guardada tras cerrar');
       }
@@ -207,8 +213,8 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     ok(await p.locator('#nota-bloques .bloque').count() === 7 && await p.locator('#nota-lista details').count() === 40, 'por bloques y corrección');
     for (const d of await p.locator('#nota-lista summary').all()) await d.evaluate(e => e.click());
     await p.waitForTimeout(100); ok(await p.locator('#nota-lista .ok').count() === 40 && await p.locator('#nota-lista .no').count() === 4 && await ancho() && !/undefined|NaN/.test(await p.innerText('#nota')), 'corrección completa'); await foto(p, 'n-correccion');
-    await p.tap('#nota-volver'); await p.waitForSelector('#inicio:visible'); ok(/Ver el resultado/.test(await p.textContent('#ir-prueba')) && await plan(p) === antes, 'tras entregar, el día sigue igual'); await foto(p, 'n-inicio');
-{ const [, a, t] = await progreso(p); ok(/Todavía no hay respuestas/.test(a) && /^0 de 510/.test(t), 'el progreso no la cuenta: ' + a + t.slice(0, 60)); }
+    await p.tap('#nota-volver'); await p.waitForSelector('#progreso:visible'); await p.waitForTimeout(150); ok(/Ver el resultado/.test(await p.textContent('#ir-prueba')), 'el resultado queda en Progreso'); await p.tap('#ir-estudiar'); await p.waitForSelector('#inicio:visible'); ok(!(await p.isVisible('#ir-prueba')) && await plan(p) === antes, 'tras entregar, el día sigue igual'); await foto(p, 'n-inicio');
+  { const [, a, t] = await progreso(p); ok(/Todavía no hay respuestas/.test(a) && /^0 de 110/.test(t), 'el progreso no la cuenta: ' + a + t.slice(0, 60)); }
   }
   if (TODO) { await p.evaluate(async () => { for (const d of [3, 2]) await Envio.guardar('respuesta', { pregunta: 'semilla', modo: 'opciones', acierto: true, seguro: true, enunciado: 'x' + d, hora: new Date(Date.now() - d * 864e5).toISOString() }); }); await p.reload(); await p.waitForSelector('#empezar:visible'); }
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible');
@@ -235,12 +241,12 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     return c.close();
   }
   const orden = await sesion({ 0: 'mal', foto: 0 });
-  await p.waitForTimeout(100); ok(lecciones.length === 3 && orden.lastIndexOf(lecciones[2]) > 9, 'primer día: 3 lecciones, y las enseñadas vuelven al final');
+  await p.waitForTimeout(100); ok(lecciones.length === 10 && lecciones.filter(l => TOD.find(c => c.id === l).formula).length === 3 && orden.length > 19, 'primer día: 10 fichas, 3 de ellas fórmulas, y las enseñadas vuelven al final');
   ok(/terminado/.test(await p.textContent('#saludo')) && /\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
-  await p.tap('#empezar'); await p.waitForSelector('#resumen:visible'); await foto(p, '8-resumen'); ok(/de 7 bien y seguro/.test(await p.innerText('#resumen')) && /Mañana\n+\d+ repasos/.test(await p.innerText('#resumen')) && !/NaN|undefined/.test(await p.innerText('#resumen')), 'cómo ha ido el día: ' + (await p.innerText('#resumen')).replace(/\n+/g, ' ')); await p.tap('#resumen-volver');
-  { const [, a, t] = await progreso(p); ok(/de 7/.test(a) && /^10 de 510/.test(t), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
+  await p.tap('#empezar'); await p.waitForSelector('#resumen:visible'); await foto(p, '8-resumen'); ok(/10 temas nuevos/.test(await p.innerText('#resumen')) && /Mañana\n+\d+ repasos/.test(await p.innerText('#resumen')) && !/NaN|undefined/.test(await p.innerText('#resumen')), 'cómo ha ido el día: ' + (await p.innerText('#resumen')).replace(/\n+/g, ' ')); await p.tap('#resumen-volver');
+  { const [, a, t] = await progreso(p); ok(/Todavía no hay/.test(a) && /^10 de 110/.test(t), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
-  ok(r.length === 10 && r.filter(e => e.ayuda).length === 3 && r[0].fallo === 'despeje', 'respuestas registradas');
+  ok(r.length === 10 && r.every(e => e.ayuda) && r[0].acierto === false, 'respuestas registradas');
   for (const dias of [1, 2]) {
     await p.clock.setFixedTime(new Date(Date.now() + dias * 864e5)); await p.reload(); await p.waitForSelector('#empezar:visible');
     console.log('   día', dias + 1, await p.textContent('#plan'));

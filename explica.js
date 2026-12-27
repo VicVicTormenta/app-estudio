@@ -63,12 +63,33 @@
   }
   // Huecos sin mirar: primero lo que está mal. Tres al día como mucho, y nunca antes de escribir de memoria una parte que toca hoy.
   function huecos(banco, ev, ahora) {
-    const hoy = +dia(ahora), vistos = ev.filter(e => e.tipo === 'respuesta' && e.hueco && +dia(e.hora) === hoy).length;
+    const hoy = +dia(ahora), vistos = new Set(ev.filter(e => e.tipo === 'respuesta' && e.hueco && +dia(e.hora) === hoy).map(e => e.pregunta)).size;
     const peor = x => Math.min(...x.ideas.map(y => ORDEN[y.estado]));
     return (banco.recorridos || []).filter(r => r.encargo).flatMap(r => [...(estado(r, ev)?.partes.values() || [])].filter(x => x.faltan.length && !x.visto && (x.toca > ahora || +dia(x.c.e.hora) === hoy)).map(x => ({ r, ...x })))
       .sort((a, b) => peor(a) - peor(b)).slice(0, Math.max(0, HUECOS - vistos));
   }
   // Explicaciones enviadas que Gemini aún no ha corregido.
   const sinCorregir = ev => { const con = new Set(ev.filter(e => e.tipo === 'veredicto').map(e => e.apunte)); return ev.filter(e => (e.tipo === 'apunte' || e.tipo === 'parte') && e.texto && !con.has(e.id)); };
-  g.Explica = { estado, deHoy, huecos, corregido, sinCorregir, ideasDe };
+  // El tema por pasos de hoy. Los estudios piden repartir y repasar antes de añadir; los números son criterio propio:
+  // entra uno si los repasos y lo pendiente de explicar caben en la meta del día, hay menos de dos sin aprender y han pasado dos días desde el último.
+  // A la semana sin ninguno, entra aunque el día vaya cargado, menos con atasco de repasos. El empezado hoy sigue hasta acabarlo.
+  const CADA = 2, TOPE_DIAS = 7, ABIERTOS = 2;
+  function pasosDeHoy(banco, ev, ahora, { atasco, cabe }) {
+    const hoy = +dia(ahora), inicio = new Map(), hechos = new Set();
+    for (const e of ev) if (e.tipo === 'respuesta') { hechos.add(e.pregunta); if (!inicio.has(e.pregunta) || e.hora < inicio.get(e.pregunta)) inicio.set(e.pregunta, e.hora); }
+    const l = (banco.mapas || []).flatMap(m => m.partes.map(id => banco.recorridos.find(r => r.id === id))).filter(r => r?.encargo).map(r => {
+      const horas = r.pasos.map(p => inicio.get(p.pregunta)).filter(Boolean).sort();
+      return { r, desde: horas[0] && dia(horas[0]), hecho: ev.some(e => e.tipo === 'apunte' && e.recorrido === r.id) };
+    });
+    const deHoy = l.filter(x => x.desde && +x.desde === hoy || !x.hecho && x.r.pasos.some(p => +dia(inicio.get(p.pregunta) || 0) === hoy)), minutos = deHoy.reduce((n, x) => n + x.r.minutos, 0);
+    const seguir = deHoy.find(x => !x.hecho);
+    if (deHoy.length) return { r: seguir?.r || null, minutos, empezado: true };
+    const toca = l.find(x => x.desde && !x.hecho) || l.find(x => !x.desde && !x.hecho), ultimo = Math.max(0, ...l.map(x => +x.desde || 0)), dias = Math.round((hoy - ultimo) / 864e5);
+    if (!toca || atasco) return null;
+    const abiertos = new Set((banco.mapas || []).filter(m => m.partes.some(id => { const r = banco.recorridos.find(r => r.id === id); return r?.encargo && estado(r, ev)?.fase === 'partes'; }))).size;
+    const urge = dias >= TOPE_DIAS;
+    if (!urge && (!cabe || abiertos >= ABIERTOS || !toca.desde && dias < CADA)) return null;
+    return { r: toca.r, minutos: toca.r.minutos, empezado: !!toca.desde };
+  }
+  g.Explica = { pasosDeHoy, estado, deHoy, huecos, corregido, sinCorregir, ideasDe };
 })(globalThis);

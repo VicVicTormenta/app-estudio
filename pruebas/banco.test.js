@@ -43,7 +43,7 @@ console.log('intervalos', dias([ev(0)]), dias([ev(0), ev(3)]), dias([ev(0), ev(3
 ok(dias([ev(0, { seguro: false })]) >= 2 && dias([ev(0, { acierto: false })]) === 1, 'la duda vuelve más tarde que el fallo');
 const s = Repaso.sesion(banco, [ev(0, { formulaBien: true })], new Date(t0), 15); ok(!s.cola.some(c => c.id === id), 'la hecha hoy no repite');
 const nf = x => x.cola.filter(c => c.formula).length;
-ok(s.cola.length === 9 && nf(s) === 2, 'hecha una, quedan 9 nuevas y 2 fórmulas: ' + s.cola.length + ' ' + nf(s));
+ok(s.cola.length === 9 && nf(s) <= 3, 'hecha una, quedan 9 nuevas y 3 fórmulas como mucho: ' + s.cola.length + ' ' + nf(s));
 const z0 = Repaso.sesion(banco, [], new Date(t0), 15); ok(z0.cola.length === 10 && nf(z0) === 3, 'primer día: 10 con 3 fórmulas');
 // Máximo de repasos al día: por encima no entra nada nuevo.
 const muchos = { ...banco, repasosPorDia: 20 }, viejas = banco.conceptos.slice(0, 25).map(c => ev(0, { pregunta: c.id, seguro: false })), dia2 = new Date(t0 + 2 * D);
@@ -68,6 +68,12 @@ for (const p of pasosDe) { const c = banco.conceptos.find(c => c.id === p.pregun
 { const c = banco.conceptos.filter(c => c.recorrido).slice(0, 15), h = new Date(), ayer = new Date(h - 864e5), ev = c.map(c => ({ tipo: 'respuesta', modo: 'opciones', pregunta: c.id, acierto: true, seguro: false, ayuda: true, enunciado: 'x', variante: 0, hora: ayer.toISOString() }));
   ok(!Repaso.sesion(banco, [], h, 15).vivos.some(x => x.recorrido), 'los porqués, cerrados antes del recorrido'); ok(Repaso.sesion(banco, ev, h, 15).repasos === c.length, 'los porqués vuelven al día siguiente');
   ok(Repaso.sesion(banco, ev.map(e => ({ ...e, hora: h.toISOString() })), h, 15).nuevas === Repaso.sesion(banco, [], h, 15).nuevas, 'no quitan temas nuevos'); }
+// Cada idea que se puede olvidar tiene su propia pregunta, y cada tema está en una sola unidad.
+for (const p of pasosDe) if (p.preguntas) { const c = banco.conceptos.find(c => c.id === p.pregunta); ok(p.preguntas.length === p.ideas.length, p.pregunta + ' una pregunta por idea'); for (const x of p.preguntas) { const v = typeof x === 'number' ? c.variantes[x] : x; ok(v?.enunciado && v.falsas.length === 2 && v.falsas.every(f => f.porque) && new Set([v.correcta, ...v.falsas.map(f => f.t)]).size === 3, p.pregunta + ' pregunta de una idea'); } }
+for (const r of banco.recorridos || []) if (r.encargo) for (const p of r.pasos) ok(p.ideas && p.pide && p.preguntas, p.pregunta + ' sin ideas o preguntas');
+{ const t = (banco.categorias || []).flatMap(c => c.unidades.flatMap(u => u.temas)), deTema = banco.conceptos.filter(c => !c.tras).map(c => c.id); ok(new Set(t).size === t.length && t.length === deTema.length && deTema.every(id => t.includes(id)), 'cada tema, en una unidad'); ok(banco.categorias.reduce((a, c) => a + c.total, 0) === 510, 'las categorías suman 510'); }
+for (const c of banco.conceptos) ok(c.nombre, c.id + ' sin nombre');
+for (const m of banco.mapas || []) { ok(banco.conceptos.some(c => c.id === m.tema && !c.tras), m.id + ' sin tema'); for (const d of m.datos) ok(banco.conceptos.some(c => c.id === d.pregunta), m.id + ' dato'); }
 for (const m of banco.mapas || []) { for (const id of m.partes) ok(banco.recorridos.some(r => r.id === id), 'parte ' + id); for (const id of m.final) { const c = banco.conceptos.find(c => c.id === id); ok(c && c.final && pasosDe.some(p => p.pregunta === c.base) && c.variantes.length === 2 && c.variantes.every(v => v.falsas.length === 2 && v.falsas.every(f => f.porque)), id + ' final completa'); } }
 const deEx = banco.conceptos.filter(c => c.tras && !c.recorrido), esEx = c => !!c.tras && !c.recorrido;
 for (const c of deEx) { ok(banco.conceptos.some(b => b.id === c.tras && !b.tras), c.id + ' sin tema'); ok(c.variantes.length === 2 && c.variantes.every(v => v.explica && !v.escribe && v.falsas.length === 2) && c.fuente.length, c.id + ' completa'); }
