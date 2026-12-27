@@ -75,9 +75,12 @@
       }
       const ruta = API + '/contents/resultados/' + quien + '/' + lote + '.json';
       const cuerpo = { dispositivo: quien, enviadoPor: origen, eventos: grupo.map(({ enviado, lote, ...e }) => e) };
+      // Con una explicación sin corregir, el mensaje vuelve a llamar a Gemini: así se reintenta si la vez anterior falló.
+      const todos = await eventos(), hechas = new Set(todos.filter(e => e.tipo === 'veredicto').map(e => e.apunte)), esExplica = e => (e.tipo === 'apunte' || e.tipo === 'parte') && e.texto;
+      const pide = grupo.some(esExplica) || todos.some(e => esExplica(e) && !hechas.has(e.id) && Date.now() - new Date(e.hora) < 14 * 864e5);
       const poner = () => fetch(ruta, {
         method: 'PUT', headers: cabeceras(clave),
-        body: JSON.stringify({ message: 'Resultados de ' + quien + (grupo.some(e => e.tipo === 'apunte' || e.tipo === 'parte') ? ' con explicación' : ''), content: base64(JSON.stringify(cuerpo, null, 1)) })
+        body: JSON.stringify({ message: 'Resultados de ' + quien + (pide ? ' con explicación' : ''), content: base64(JSON.stringify(cuerpo, null, 1)) })
       });
       let r = await poner();
       // 409: el otro dispositivo estaba guardando justo a la vez.

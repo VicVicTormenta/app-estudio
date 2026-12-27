@@ -40,7 +40,7 @@ ok(e([ev(0), ev(3), ev(10)]).sabida, 'tres días'); ok(!e([ev(0), ev(0.01), ev(0
 ok(!e([ev(0), ev(3), ev(10, { enunciado: 'e0' })]).sabida, 'mismo enunciado'); ok(!e([ev(0), ev(3), ev(10, { seguro: false })]).sabida, 'duda');
 const dias = l => Math.round((e(l).carta.due - new Date(l.at(-1).hora)) / D);
 console.log('intervalos', dias([ev(0)]), dias([ev(0), ev(3)]), dias([ev(0), ev(3), ev(14)]), 'fallo', dias([ev(0, { acierto: false })]), 'duda', dias([ev(0, { seguro: false })]));
-ok(dias([ev(0, { seguro: false })]) === dias([ev(0, { acierto: false })]), 'duda igual que fallo');
+ok(dias([ev(0, { seguro: false })]) >= 2 && dias([ev(0, { acierto: false })]) === 1, 'la duda vuelve más tarde que el fallo');
 const s = Repaso.sesion(banco, [ev(0, { formulaBien: true })], new Date(t0), 15); ok(!s.cola.some(c => c.id === id), 'la hecha hoy no repite');
 const nf = x => x.cola.filter(c => c.formula).length;
 ok(s.cola.length === 9 && nf(s) === 2, 'hecha una, quedan 9 nuevas y 2 fórmulas: ' + s.cola.length + ' ' + nf(s));
@@ -50,11 +50,12 @@ const muchos = { ...banco, repasosPorDia: 20 }, viejas = banco.conceptos.slice(0
 const z1 = Repaso.sesion(muchos, viejas, dia2, 15); ok(z1.repasos === 20 && z1.nuevas === 0 && z1.atasco && z1.cola.length === 15, 'máximo de repasos');
 const z2 = Repaso.sesion(muchos, [...viejas, ...z1.cola.map(c => ev(2, { pregunta: c.id }))], dia2, 15); ok(z2.repasos === 5 && z2.nuevas === 0, 'segunda sesión: lo que queda');
 ok(Repaso.sesion({ ...banco, repasosPorDia: 60 }, viejas, dia2, 15).nuevas === 10, 'por debajo del máximo sí entran nuevas');
-const TECLAS = 'P Q S U I R X Z E L C f n p s ρ η π cosφ senφ UL UF Um R1 R2 Rt t'.split(' ');
+const TECLAS = 'P Q S U I R X Z E L C f n p s ρ η π cosφ senφ UL UF Um R1 R2 R3 R4 Rt N t'.split(' ');
 for (const c of banco.conceptos) if (c.formula) ok([c.formula, ...(c.pasos || []).map(x => x[1])].flatMap(f => F.partir(f)).every(t => TECLAS.includes(t) || /^[\d,=×÷+−√²()]$/.test(t)), c.id + ' teclas');
 const pasos = (id, ...l) => P.formulaBien(banco.conceptos.find(c => c.id === id), l.map(x => F.comoEcuacion(F.leer(F.partir(x)))));
 ok(pasos('resistencia-de-un-receptor', 'P = U × I', 'I = U ÷ R') && pasos('joule-intensidad', 'P = U × I', 'U = R × I') && !pasos('joule-intensidad', 'P = U × I', 'I = U × R'), 'caminos por pasos');
 for (const c of banco.conceptos) if (c.pasos) ok(P.formulaBien(c, c.pasos.slice(-1).map(x => F.comoEcuacion(F.leer(F.partir(x[1]))))) , c.id + ' último paso');
+for (const c of banco.conceptos) if (!c.tras) ok(c.explicacion.que && c.explicacion.origen && c.explicacion.dibujo, c.id + ' sin contexto');
 for (const c of banco.conceptos) if (c.ficha) ok(c.fuente.length && c.explicacion.tabla, c.id + ' fuente');
 ok(!e([ev(0), ev(3), ev(10, { ayuda: true })]).sabida, 'con ayuda no cuenta');
 for (const c of banco.conceptos) if (c.formula) { ok(c.nombre && c.simbolos && F.partir(c.formula).filter(t => t in c.vars).every(t => c.simbolos.some(x => x[0] === t)), c.id + ' símbolos'); for (const x of c.casi || []) { const z = F.comoEcuacion(F.leer(F.partir(x.formula)), c.incognita); ok(!P.formulaBien(c, [z]) && P.casi(c, z), c.id + ' casi'); } }

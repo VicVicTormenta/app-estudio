@@ -6,16 +6,20 @@
   const DIAS_PARA_SABERLA = 3, DIAS_PARA_SUBIR = 2, EXAMEN_AL_DIA = 3;
   const dia = f => { const d = new Date(f); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
 
-  // Acertar con dudas, o con la fórmula recién enseñada, cuenta como no sabida. Las repeticiones y la práctica libre no cuentan.
+  // Acertar con dudas no cuenta como sabida, pero tampoco como olvidada: vuelve a los dos días o más tarde, y resta un acierto seguro.
+  // Lo recién enseñado cuenta como no sabido. Las repeticiones y la práctica libre no cuentan.
+  const DUDA = 2;
   function estados(eventos) {
     const m = new Map();
     const orden = eventos.filter(e => e.tipo === 'respuesta' && e.modo && !e.libre && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
     for (const e of orden) {
       const s = m.get(e.pregunta) || { carta: createEmptyCard(new Date(e.hora)), aciertos: [], n: 0, primera: e.hora };
-      const bien = e.acierto && e.seguro && !e.ayuda;
-      s.carta = plan.next(s.carta, new Date(e.hora), bien ? Rating.Good : Rating.Again).card;
+      const bien = e.acierto && e.seguro && !e.ayuda, duda = e.acierto && !e.seguro && !e.ayuda;
+      s.carta = plan.next(s.carta, new Date(e.hora), bien ? Rating.Good : duda ? Rating.Hard : Rating.Again).card;
+      if (duda) { const d = new Date(e.hora); d.setDate(d.getDate() + DUDA); if (s.carta.due < d) s.carta.due = d; }
       // Aciertos seguidos en días distintos y con enunciados distintos.
-      if (!bien) s.aciertos = [];
+      if (duda) s.aciertos.pop();
+      else if (!bien) s.aciertos = [];
       else if (!s.aciertos.some(a => a.dia === dia(e.hora))) s.aciertos.push({ dia: dia(e.hora), enunciado: e.enunciado, variante: e.variante });
       s.sabida = s.aciertos.length >= DIAS_PARA_SABERLA && new Set(s.aciertos.map(a => a.enunciado)).size >= DIAS_PARA_SABERLA;
       s.ultima = e.hora; s.n++; s.variante = e.variante; s.bien = bien;
@@ -87,7 +91,8 @@
       for (const c of orden) if (tanda.length < TANDA && !tanda.includes(c)) tanda.push(c);
       mas = { tipo: 'nuevas', cola: tanda, total: sinVer.length, repasos: tanda.reduce((n, c) => n + repasosEnUnaSemana(ahora, porEnsenar.has(c.id)), 0), manana: futuras.filter(d => dia(d) === dia(manana)).length };
     }
-    return { cola, mas, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, atasco, proxima: aplazadas || atasco ? manana : futuras[0] };
+    const porDia = n => { const d = new Date(ahora); d.setDate(d.getDate() + n); return futuras.filter(f => dia(f) === dia(d)).length; };
+    return { cola, mas, porDia, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, atasco, proxima: aplazadas || atasco ? manana : futuras[0] };
   }
   g.Repaso = { estados, sesion, sinPresentar, retiradas, corregidos, dia };
 })(globalThis);

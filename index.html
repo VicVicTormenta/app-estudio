@@ -13,42 +13,37 @@
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-<header>
-  <button id="ir-estudiar" type="button" aria-current="page">Estudiar</button>
-  <button id="ir-progreso" type="button">Progreso <span id="punto"></span></button>
-</header>
-
 <main id="estudiar">
   <section id="inicio">
+    <p id="fecha" class="nota" hidden></p>
     <h1 id="saludo"></h1>
     <p id="plan"></p>
+    <div id="tiempo-hoy" class="tarjeta" hidden></div>
+    <ol id="camino" hidden></ol>
+    <p id="mas-nota" hidden></p>
+    <button type="button" id="mas" class="suave" hidden></button>
+    <details id="otras" hidden>
+      <summary>Más cosas</summary>
+      <div id="guiado" class="aparte" hidden>
+        <h2 id="guiado-titulo"></h2>
+        <p id="guiado-nota"></p>
+        <button type="button" id="ir-guiado" class="suave"></button>
+      </div>
+      <div id="prueba" class="aparte" hidden>
+        <h2 id="prueba-titulo"></h2>
+        <p id="prueba-nota"></p>
+        <button type="button" id="ir-prueba" class="suave"></button>
+      </div>
+      <button type="button" id="practicar" class="suave">Practicar sin que cuente</button>
+    </details>
     <div id="conexion"><span role="status"></span><button type="button" class="enlace"></button></div>
     <p id="diagnostico" class="nota" hidden></p>
-    <button type="button" id="empezar" class="fuerte">Empezar</button>
-    <div id="explicar" class="aparte" hidden>
-      <h2>Explicarlo de memoria</h2>
-      <div id="explicar-gemini"></div>
-      <p id="explicar-nota"></p>
-      <button type="button" id="ir-explicar" class="fuerte">Escribir la explicación</button>
-    </div>
-    <p id="mas-nota" hidden></p>
-    <button type="button" id="mas" class="fuerte" hidden></button>
-    <button type="button" id="practicar" class="suave">Practicar sin que cuente</button>
-    <div id="guiado" class="aparte" hidden>
-      <h2 id="guiado-titulo"></h2>
-      <p id="guiado-nota"></p>
-      <button type="button" id="ir-guiado" class="suave"></button>
-    </div>
-    <div id="prueba" class="aparte" hidden>
-      <h2 id="prueba-titulo"></h2>
-      <p id="prueba-nota"></p>
-      <button type="button" id="ir-prueba" class="suave"></button>
-    </div>
+    <div class="pie"><button type="button" id="empezar" class="fuerte">Empezar</button></div>
   </section>
 
   <section id="pregunta" hidden>
+    <div class="cima"><button type="button" id="salir" class="salir" aria-label="Salir al inicio"><svg aria-hidden="true" viewBox="0 0 22 22" class="equis"><path d="M4 4l14 14M18 4L4 18"/></svg></button><div id="avance"><span></span></div></div>
     <div id="cuenta" class="fila"><b></b><span></span></div>
-    <div id="avance"><span></span></div>
     <p id="enunciado"></p>
     <div id="figura"></div>
     <p id="pista" role="status"></p>
@@ -66,11 +61,15 @@
 
     <div id="paso-formula" class="paso" hidden>
       <div id="pasos" class="cadena"></div>
-      <p id="unir" hidden></p>
       <div id="lienzo" class="lienzo" aria-label="Tu fórmula"></div>
       <div id="lectura" aria-live="polite"></div>
-      <div class="fila"><p id="aviso" role="status"></p><button type="button" id="otro-paso" class="enlace">Otro paso</button><button type="button" id="sin-unir" class="enlace" hidden>Que las una la app</button><button type="button" id="no-la-se" class="enlace">No me la sé</button></div>
+      <div class="fila"><p id="aviso" role="status"></p><button type="button" id="otro-paso" class="enlace">Otro paso</button><button type="button" id="no-la-se" class="enlace">No me la sé</button></div>
       <div id="teclado" class="teclado"></div>
+    </div>
+
+    <div id="paso-unir" class="paso" hidden>
+      <div id="union"></div>
+      <div class="fila"><button type="button" id="cambiar-formulas" class="enlace">Cambiar mis fórmulas</button><button type="button" id="sin-unir" class="enlace">Seguir sin unirlas</button></div>
     </div>
 
     <div id="paso-datos" class="paso" hidden>
@@ -134,8 +133,8 @@
   </section>
 
   <section id="recorrido" hidden>
-    <div class="fila cabecera"><b id="rec-cuenta"></b><button type="button" id="rec-salir" class="enlace">Salir</button></div>
-    <div id="rec-avance" class="avance"><span></span></div>
+    <div class="cima"><button type="button" id="rec-salir" class="salir" aria-label="Salir"><svg aria-hidden="true" viewBox="0 0 22 22" class="equis"><path d="M4 4l14 14M18 4L4 18"/></svg></button><div id="rec-avance" class="avance"><span></span></div></div>
+    <b id="rec-cuenta"></b>
     <h1 id="rec-titulo" tabindex="-1"></h1>
     <div id="rec-paso">
       <p id="rec-pregunta"></p>
@@ -148,22 +147,35 @@
       <button type="button" id="rec-seguir" class="fuerte">Siguiente paso</button>
     </div>
     <form id="rec-escribir">
+      <p id="rec-aviso" class="tarjeta" hidden></p>
       <label for="rec-texto" id="rec-encargo"></label>
       <textarea id="rec-texto" rows="9"></textarea>
       <ul id="rec-guion" hidden></ul>
-      <button type="submit" id="rec-listo" class="fuerte">Ver lo que debía llevar</button>
+      <button type="submit" id="rec-listo" class="fuerte">Corregir</button>
       <button type="button" id="rec-ayuda" class="enlace">Ver un guion de lo que hay que contar</button>
       <button type="button" id="rec-blanco" class="enlace">Me he quedado en blanco</button>
     </form>
+    <div id="rec-espera" role="status">
+      <div id="espera-dibujo"><i></i><i></i><i></i></div>
+      <p id="espera-texto"></p>
+      <button type="button" id="espera-mio" class="suave">Compararlo yo mientras tanto</button>
+      <button type="button" id="espera-seguir" class="suave">No esperar</button>
+    </div>
     <div id="rec-comparar">
-      <div id="rec-estado"></div>
       <h2 id="rec-mio-titulo">Lo que has escrito</h2>
       <p id="rec-mio"></p>
-      <h2 id="rec-modelo-titulo">Lo que debía llevar</h2>
-      <p id="rec-instruccion" class="nota">Toca solo lo que te ha faltado.</p>
+      <h2>Lo que debía llevar</h2>
+      <p id="rec-instruccion" class="nota">Toca solo lo que te ha faltado. Cuando llegue la corrección de Gemini, valdrá la suya.</p>
       <div id="rec-modelo"></div>
-      <div id="rec-antes"></div>
-      <button type="button" id="rec-guardar" class="fuerte">Guardar mis apuntes</button>
+      <div class="pie"><button type="button" id="rec-guardar" class="fuerte">Guardar</button></div>
+    </div>
+    <div id="rec-correccion">
+      <div id="rec-correccion-lista"></div>
+      <div class="pie"><button type="button" id="correccion-seguir" class="fuerte">Continuar</button></div>
+    </div>
+    <div id="rec-hueco">
+      <div id="hueco-que" class="explica"></div>
+      <div class="pie"><button type="button" id="hueco-pregunta" class="fuerte">Ahora pregúntame</button></div>
     </div>
   </section>
 
@@ -206,24 +218,28 @@
 
   <section id="cierre" hidden>
     <h1 id="cierre-titulo"></h1>
-    <ul id="cierre-datos"></ul>
+    <div id="cierre-datos"></div>
     <form id="form-cierre">
-      <label for="atasco">¿Qué se te ha atascado hoy?</label>
-      <textarea id="atasco" rows="2"></textarea>
-      <label for="pega">¿Qué cambiarías de la app o de las preguntas?</label>
-      <textarea id="pega" rows="2"></textarea>
-      <button type="submit" class="fuerte">Terminar</button>
+      <details id="comentario"><summary>Dejar un comentario</summary>
+        <label for="atasco">¿Qué se te ha atascado?</label>
+        <textarea id="atasco" rows="2"></textarea>
+        <label for="pega">¿Qué cambiarías de la app o de las preguntas?</label>
+        <textarea id="pega" rows="2"></textarea>
+      </details>
+      <div class="pie"><button type="submit" id="cierre-seguir" class="fuerte">Seguir</button><button type="button" id="cierre-salir" class="enlace">Dejarlo por ahora</button></div>
     </form>
+  </section>
+
+  <section id="resumen" hidden>
+    <h1 id="resumen-titulo" tabindex="-1">Cómo ha ido el día</h1>
+    <div id="resumen-datos" class="vista"></div>
+    <button type="button" id="resumen-volver" class="suave">Volver al inicio</button>
   </section>
 </main>
 
 <main id="progreso" hidden>
-  <h1>Hoy</h1>
-  <div id="hoy"></div>
-  <h1>Temario</h1>
-  <div id="temario"></div>
-  <h1>Últimos 7 días</h1>
-  <div id="semana"></div>
+  <h1>Mi progreso</h1>
+  <div id="graficos"></div>
   <details id="tecnico">
   <summary></summary>
   <ul id="estado"></ul>
@@ -247,6 +263,10 @@
   </form>
   </details>
 </main>
+<nav id="nav">
+  <button id="ir-estudiar" type="button" aria-current="page"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 9l7-6 7 6v8h-5v-5H8v5H3z"/></svg>Hoy</button>
+  <button id="ir-progreso" type="button"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 17v-6M10 17V4M16 17V8"/></svg>Mi progreso <span id="punto"></span></button>
+</nav>
 <dialog id="borrador" aria-label="Borrador">
   <div class="fila"><b>Borrador</b><button type="button" id="b-cerrar" class="enlace">Volver a la pregunta</button></div>
   <div id="b-arriba"><p id="b-enunciado"></p><div id="b-figura"></div><div id="b-lineas"></div></div>
@@ -269,6 +289,9 @@
 <script src="repaso.js"></script>
 <script src="explica.js"></script>
 <script src="preguntas.js"></script>
+<script src="union.js"></script>
+<script src="tiempo.js"></script>
+<script src="progreso.js"></script>
 <script src="examen.js"></script>
 <script src="qrcode.js"></script>
 <script src="app.js"></script>

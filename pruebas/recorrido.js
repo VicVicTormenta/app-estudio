@@ -2,7 +2,7 @@
 // Empieza con la primera parte ya hecha en otra versión: tiene que seguir por lo nuevo sin perder nada.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const A = path.join(__dirname, '..'), CAP = process.argv[3], banco = JSON.parse(fs.readFileSync(process.argv[2])), m = banco.mapas[0], [r, ...resto] = banco.recorridos, N = r.pasos.length;
-const M = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
+const M = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' };
 const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCode = 1; };
 (async () => {
   const s = http.createServer((q, z) => { const f = q.url.split('?')[0]; try { const b = fs.readFileSync(A + (f === '/' ? '/index.html' : f)); z.setHeader('content-type', M[f === '/' ? 'html' : f.split('.').pop()]); z.end(b); } catch { z.statusCode = 404; z.end(); } });
@@ -12,30 +12,33 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await p.goto('http://localhost:8140/'); await p.waitForFunction(() => navigator.serviceWorker.controller);
   await p.evaluate(x => Envio.ponerAjuste('banco', x), banco);
   await c.setOffline(true); s.closeAllConnections(); s.close();
-  const abre = async () => { await p.reload(); await p.waitForSelector('#guiado:visible'); };
+  const abre = async () => { await p.reload(); await p.waitForSelector('#camino:visible'); };
+  const guiado = async () => { if (!await p.isVisible('#ir-guiado')) await p.tap('#otras summary'); await p.tap('#ir-guiado'); };
+  const camino = async () => (await p.innerText('#camino')).replace(/, unos \d+ min/g, '').split(/\n+/), etapa = async i => (await p.locator('#camino li').nth(i).innerText()).replace(/, unos \d+ min/, '').split(/\n+/).at(-1), dia1 = async () => [await etapa(0), await etapa(2)].join();
+  const compara = async (falta = []) => { await p.waitForSelector('#rec-espera:visible'); await p.tap('#espera-mio'); await p.waitForSelector('#rec-comparar:visible'); for (const f of falta) await p.locator('#rec-modelo button', { hasText: f }).tap(); };
   const foto = async n => { ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360) && !/undefined|NaN/.test(await p.innerText('body')), 'pantalla ' + n); if (CAP) await p.screenshot({ path: `${CAP}/${n}.png`, fullPage: true }); };
   const eventos = t => p.evaluate(async t => (await Envio.eventos()).filter(e => e.tipo === t), t);
   const conc = id => banco.conceptos.find(x => x.id === id), total = m.datos.length + banco.recorridos.reduce((n, x) => n + x.pasos.length, 0);
   await p.evaluate(async r => { for (const x of r.pasos) await Envio.guardar('respuesta', { pregunta: x.pregunta, modo: 'opciones', variante: 0, enunciado: 'v13 ' + x.pregunta, acierto: true, seguro: false, ayuda: true, recorrido: r.id, libre: false, repeticion: false }); await Envio.guardar('apunte', { recorrido: r.id, texto: 'Lo que ya había escrito', puestas: [r.pasos[0].pregunta], faltan: r.pasos.slice(1).map(x => x.pregunta) }); }, r);
   const parte = i => p.locator('#mapa-partes .parte').nth(i), mapa = () => p.waitForSelector('#mapa:visible'), pasoVisible = () => p.waitForSelector('#rec-paso:visible');
-  await abre(); const plan = await p.textContent('#saludo'); await foto('g-inicio');
-  await p.tap('#ir-guiado'); await mapa(); await foto('g-mapa');
+  await abre(); const plan = await dia1(); await foto('g-inicio');
+  await guiado(); await mapa(); await foto('g-mapa');
   ok(new RegExp(`${total} puntos preguntables, ${N} vistos`).test(await p.textContent('#mapa-resumen')) && /Hecha/.test(await parte(0).innerText()) && await p.isDisabled('#ir-final'), 'reconoce lo ya hecho');
-  await parte(0).getByText('Mi explicación').tap(); await p.waitForSelector('#rec-comparar:visible'); ok(/ya había escrito/.test(await p.textContent('#rec-mio')), 'conserva los apuntes'); await p.tap('#rec-guardar'); await mapa();
+  await parte(0).getByText('Mi explicación').tap(); await p.waitForSelector('#rec-correccion:visible'); ok(/ya había escrito/.test(await p.textContent('#rec-correccion-lista')) && /Falta la corrección de Gemini/.test(await p.innerText('#rec-correccion-lista')), 'conserva los apuntes y dice que falta corregirlos'); await foto('g-mia'); await p.tap('#rec-salir'); await mapa();
   await parte(0).locator('summary').first().tap(); await p.waitForSelector('#mapa-partes .explica svg:visible'); ok(await parte(0).locator('.explica svg').isVisible(), 'lo visto se puede releer'); ok(await parte(1).locator('summary').count() === 0, 'lo nuevo no se enseña antes');
   for (const [k, x] of resto.entries()) {
     await parte(k + 1).locator('button').tap(); await pasoVisible();
     for (let i = 0; i < x.pasos.length; i++) {
-      if (k === 0 && i === 1) { await p.tap('#rec-salir'); await mapa(); await abre(); await p.tap('#ir-guiado'); await mapa(); ok(/Llevas 1 de/.test(await parte(1).innerText()), 'se puede salir a medias'); await parte(1).getByText('Seguir esta parte').tap(); await pasoVisible(); }
+      if (k === 0 && i === 1) { await p.tap('#rec-salir'); await mapa(); await abre(); await guiado(); await mapa(); ok(/Llevas 1 de/.test(await parte(1).innerText()), 'se puede salir a medias'); await parte(1).getByText('Seguir esta parte').tap(); await pasoVisible(); }
       await p.waitForFunction(t => document.querySelector('#rec-cuenta').textContent === t, `Paso ${i + 1} de ${x.pasos.length}`);
       const v = conc(x.pasos[i].pregunta).variantes[0]; ok(await p.textContent('#rec-pregunta') === v.enunciado && !(await p.innerText('#rec-explica')), 'contesta antes: ' + x.pasos[i].nombre);
       await p.locator('#rec-opciones button', { hasText: i === 1 ? 'No lo sé' : v.correcta }).first().tap(); ok(await p.isVisible('#rec-explica svg'), 'explica'); await foto(`g-${k + 2}-${i + 1}`);
       await p.tap('#rec-seguir');
     }
-    if (x.encargo) { await p.waitForSelector('#rec-escribir:visible'); if (!k) { await p.fill('#rec-texto', 'A medias'); await p.waitForTimeout(50); await abre(); await p.tap('#ir-guiado'); await mapa(); await parte(1).locator('button').tap(); await p.waitForSelector('#rec-escribir:visible'); ok(await p.inputValue('#rec-texto') === 'A medias', 'lo escrito sigue tras cerrar la app'); }
-      await p.fill('#rec-texto', 'Mis palabras'); await p.tap('#rec-escribir [type=submit]'); await p.locator('#rec-modelo button').first().tap(); if (!k) await foto('g-comparar');
+    if (x.encargo) { await p.waitForSelector('#rec-escribir:visible'); if (!k) { await p.fill('#rec-texto', 'A medias'); await p.waitForTimeout(50); await abre(); await guiado(); await mapa(); await parte(1).locator('button').tap(); await p.waitForSelector('#rec-escribir:visible'); ok(await p.inputValue('#rec-texto') === 'A medias', 'lo escrito sigue tras cerrar la app'); }
+      await p.fill('#rec-texto', 'Mis palabras'); await p.tap('#rec-escribir [type=submit]'); await p.waitForSelector('#rec-espera:visible'); if (!k) { ok(/Sin conexión no se puede corregir/.test(await p.textContent('#espera-texto')), 'sin conexión lo dice'); await foto('g-espera'); } await compara(); await p.locator('#rec-modelo button').first().tap(); if (!k) await foto('g-comparar');
       await p.tap('#rec-guardar');
-      if (!k) { await mapa(); const [a] = (await eventos('apunte')).filter(e => e.recorrido === x.id); ok(a.sinIdeas.length === 1 && a.faltan.length === 1, 'guarda solo lo que faltó'); ok(/Te falta una parte. Vuelve el/.test(await parte(1).innerText()), 'dice cuándo vuelve'); } }
+      if (!k) { await mapa(); const [a] = await eventos('marca'); ok(a.sinIdeas.length === 1, 'guarda solo lo que faltó'); ok(/Queda una parte por explicar bien. Vuelve el/.test(await parte(1).innerText()), 'dice cuándo vuelve'); } }
     await mapa();
   }
   ok(/Hecha/.test(await parte(3).innerText()) && !(await p.isDisabled('#ir-final')), 'se abren las preguntas finales'); await foto('g-mapa2');
@@ -52,33 +55,41 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   }
   await mapa(); const fin = await p.innerText('#mapa-final'); ok(new RegExp(`${F - 3} de ${F} bien y seguro, 1 con dudas, 2 mal`).test(fin) && malas.every(id => fin.includes(conc(id).nombre)), 'resultado y pasos nuevos'); await foto('g-fin');
   await p.tap('#ir-final'); await pasoVisible(); { const e = await p.textContent('#rec-pregunta'); ok(m.final.some(id => conc(id).variantes[1].enunciado === e), 'segunda vuelta con otros enunciados'); } await p.tap('#rec-salir'); await mapa();
-  await p.tap('#mapa-volver'); await p.waitForSelector('#inicio:visible'); ok(await p.textContent('#saludo') === plan, 'el día no cambia');
+  await p.tap('#mapa-volver'); await p.waitForSelector('#inicio:visible'); ok(await dia1() === plan, 'el día no cambia');
   // Al día siguiente están en los repasos, con otro enunciado.
   await p.evaluate(async () => { for (const e of await Envio.eventos()) await new Promise(k => { const q = indexedDB.open('app-estudio', 1); q.onsuccess = () => { const t = q.result.transaction('eventos', 'readwrite'); t.objectStore('eventos').put({ ...e, hora: new Date(new Date(e.hora) - 864e5).toISOString() }); t.oncomplete = k; }; }); });
-  await abre(); const toca = total - m.datos.length + 3; ok(new RegExp(`${toca} de repaso`).test(await p.textContent('#plan')), 'vuelven mañana: ' + await p.textContent('#plan'));
+  await abre(); const toca = total - m.datos.length + 3; ok(await etapa(0) === `${toca} preguntas`, 'vuelven mañana: ' + await etapa(0));
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); const e = await p.textContent('#enunciado'); ok(await p.textContent('#pista') === 'El porqué' && !(await eventos('respuesta')).some(x => x.enunciado === e), 'sale como repaso, con otro enunciado');
   const w = banco.conceptos.flatMap(x => x.variantes).find(v => v.enunciado === e); await p.locator('#opciones button').filter({ hasText: w.correcta }).first().tap(); await p.tap('#seguro'); await p.waitForSelector('#explicacion svg'); await foto('g-repaso');
-  await p.tap('#ir-progreso'); await p.waitForTimeout(100); ok(new RegExp(`de ${banco.conceptos.filter(x => x.tras && !x.recorrido).length} abiertas`).test(await p.innerText('#temario')), 'no se mezclan con nivel examen');
-  // Dos días después de escribirlas vuelven las explicaciones, dos al día como mucho.
-  const atrasa = () => p.evaluate(async () => { for (const e of await Envio.eventos()) await new Promise(k => { const q = indexedDB.open('app-estudio', 1); q.onsuccess = () => { const t = q.result.transaction('eventos', 'readwrite'); t.objectStore('eventos').put({ ...e, hora: new Date(new Date(e.hora) - 864e5).toISOString() }); t.oncomplete = k; }; }); });
-  const dias = async n => { while (n--) await atrasa(); await abre(); }, nota = () => p.textContent('#explicar-nota'), idea = x => x.ideas || [x.modelo];
-  const escribe = async (t, falta = []) => { await p.waitForSelector('#rec-escribir:visible'); ok(await p.inputValue('#rec-texto') === '', 'empieza en blanco'); await p.fill('#rec-texto', t); await p.tap('#rec-listo'); await p.waitForSelector('#rec-comparar:visible'); for (const f of falta) await p.locator('#rec-modelo button', { hasText: f }).tap(); await p.tap('#rec-guardar'); };
-  await p.tap('#ir-estudiar'); await abre(); ok(await p.isHidden('#explicar'), 'al día siguiente aún no');
-  // La primera, escrita en la versión anterior, solo tenía una parte puesta; la segunda perdió una; la tercera también.
-  await dias(1); ok(new RegExp(`«${r.titulo}», solo las ${N - 1} partes`).test(await nota()) && (await nota()).split('«').length === 3, 'a los dos días, solo las partes y dos como mucho: ' + await nota()); await foto('g-explicar');
-  await p.tap('#ir-explicar'); await p.waitForSelector('#rec-escribir:visible'); ok((await p.textContent('#rec-encargo')).startsWith(r.pasos[1].pide), 'pregunta esa parte'); await foto('g-parte'); await p.fill('#rec-texto', 'x'); await p.tap('#rec-listo'); await p.waitForSelector('#rec-comparar:visible'); await foto('g-parte2'); await p.locator('#rec-modelo button').first().tap(); await p.tap('#rec-guardar');
-  for (let i = 2; i < N; i++) { await p.waitForFunction(t => document.querySelector('#rec-cuenta').textContent === t, `Parte ${i} de ${N - 1}`); await escribe('Bien'); }
-  await p.waitForSelector('#inicio:visible'); ok(/solo la parte que te faltó/.test(await nota()) && !(await nota()).includes(`«${r.titulo}»`), 'queda la otra'); await p.tap('#ir-explicar'); await escribe('Bien'); await p.waitForSelector('#inicio:visible'); ok(await p.isHidden('#explicar'), 'dos al día como mucho');
-  const estado = id => p.evaluate(async ([r]) => { const s = Explica.estado(r, await Envio.eventos()); return { fase: s.fase, n: s.partes.size, sabida: s.sabida, dias: s.toca && Math.round((s.toca - new Date().setHours(0, 0, 0, 0)) / 864e5) }; }, [banco.recorridos.find(x => x.id === id)]);
-  ok(JSON.stringify(await estado(resto[0].id)) === '{"fase":"semana","n":0,"sabida":false,"dias":7}', 'sabidas todas, entera a la semana'); ok(JSON.stringify(await estado(r.id)) === '{"fase":"partes","n":1,"sabida":false,"dias":2}', 'lo que falla vuelve solo');
-  await dias(2); for (let i = 0; i < 2; i++) { await p.tap('#ir-explicar'); await escribe('Bien'); await p.waitForSelector('#inicio:visible'); }
-  await dias(5); ok(/entera/.test(await nota()), 'a la semana, entera'); await p.tap('#ir-explicar'); await escribe('Entera'); await p.waitForSelector('#inicio:visible'); ok(JSON.stringify(await estado(resto[0].id)) === '{"fase":"mes","n":0,"sabida":true,"dias":30}', 'sabida, y otra al mes');
-  // Gemini manda parte por parte, y «Sí lo puse» le corrige.
-  const e1 = (await eventos('apunte')).find(e => e.texto === 'Entera'), q0 = resto[0].pasos[0], t0 = idea(q0)[0];
-  await p.evaluate(([e, t]) => Envio.guardar('veredicto', { recorrido: e.recorrido, apunte: e.id, faltan: [t], dijo: { [t]: 'Entera' } }), [e1, t0]); await abre();
-  ok(JSON.stringify(await estado(resto[0].id)) === '{"fase":"partes","n":1,"sabida":false,"dias":2}', 'manda el veredicto'); await foto('g-aviso'); await p.tap('#explicar-gemini button'); await p.waitForSelector('#rec-comparar:visible'); await foto('g-veredicto');
-  ok((await p.innerText('#rec-modelo')).includes('Pusiste: «Entera»'), 'enseña lo que puso'); await p.tap('text=Sí lo puse'); await p.waitForFunction(() => /Te lo sabes/.test(document.querySelector('#rec-estado').textContent)); await foto('g-mia'); await p.tap('#rec-guardar'); await p.waitForSelector('#inicio:visible'); ok(await p.locator('#explicar-gemini button').count() === 0, 'no lo repite');
-  // Las otras dos, más atrasadas, ocupan el primer día.
-  await dias(30); for (let d = 0; d < 2; d++, await dias(1)) for (let i = 0; i < 6 && await p.isVisible('#ir-explicar'); i++) { await p.tap('#ir-explicar'); await escribe('Mes'); await p.waitForTimeout(80); if (await p.isVisible('#rec-salir')) await p.tap('#rec-salir'); await p.waitForSelector('#inicio:visible'); } ok((await estado(resto[0].id)).fase === 'fin', 'al mes, terminada');
+  await p.tap('#salir'); await p.waitForSelector('#inicio:visible'); await p.tap('#ir-progreso'); await p.locator('.pestanas button').nth(2).tap(); ok(new RegExp(`de ${banco.conceptos.filter(x => x.tras && !x.recorrido).length} abiertas`).test(await p.innerText('#graficos')), 'no se mezclan con nivel examen');
+  await p.tap('#ir-estudiar');
+  // Lo que faltó se ve primero como hueco: el porqué, y luego una pregunta corta.
+  const estado = id => p.evaluate(async r => { const s = Explica.estado(r, await Envio.eventos()); return { fase: s.fase, n: s.partes.size, sabida: s.sabida, dias: s.toca && Math.round((s.toca - new Date().setHours(0, 0, 0, 0)) / 864e5) }; }, banco.recorridos.find(x => x.id === id)), es = async (id, x) => ok(JSON.stringify(await estado(id)) === JSON.stringify(x), id + ': ' + JSON.stringify(await estado(id)));
+  const atrasa = async n => { while (n--) await p.evaluate(async () => { for (const e of await Envio.eventos()) await new Promise(k => { const q = indexedDB.open('app-estudio', 1); q.onsuccess = () => { const t = q.result.transaction('eventos', 'readwrite'); t.objectStore('eventos').put({ ...e, hora: new Date(new Date(e.hora) - 864e5).toISOString() }); t.oncomplete = k; }; }); }); await abre(); };
+  const inicio = () => p.waitForSelector('#inicio:visible'), ir = () => p.evaluate(() => 0).then(async () => { // Con los repasos hechos, el botón lleva a las explicaciones.
+    await p.evaluate(async cs => { const b = await Envio.ajuste('banco'); for (let v = 0; v < 4; v++) for (const c of Repaso.sesion(b, await Envio.eventos(), new Date(), 15).cola) if (cs.includes(c.id)) await Envio.guardar('respuesta', { pregunta: c.id, modo: 'opciones', acierto: true, seguro: true, enunciado: 'r' + Math.random(), variante: 0, libre: false, repeticion: false }); }, [...new Set((await eventos('respuesta')).map(e => e.pregunta))]); await abre(); await p.tap('#empezar'); });
+  const huecos = async () => { let n = 0; while (await p.isVisible('#rec-hueco')) { if (!n) await foto('g-hueco'); const t = await p.textContent('#rec-titulo'); await p.tap('#hueco-pregunta'); await pasoVisible(); ok(!(await p.innerText('#rec-explica')), 'pregunta sin el porqué delante: ' + t); await p.locator('#rec-opciones button').first().tap(); await p.waitForSelector('#rec-seguir:visible'); if (!n) await foto('g-hueco2'); n++; await p.tap('#rec-seguir'); await p.waitForTimeout(80); } return n; };
+  const texto = async t => { await p.waitForSelector('#rec-escribir:visible'); ok(await p.inputValue('#rec-texto') === '', 'empieza en blanco'); await p.fill('#rec-texto', t); await p.tap('#rec-listo'); await p.waitForTimeout(60); };
+  ok(/3 huecos por ver/.test(await etapa(1)), 'huecos en el camino, tres como mucho: ' + await etapa(1)); await ir(); await p.waitForSelector('#rec-hueco:visible'); ok(await huecos() >= 1, 'huecos vistos'); await abre();
+  // A los dos días vuelven solo las partes que faltaron, de dos explicaciones como mucho.
+  await atrasa(2); ok(/partes? por escribir/.test(await etapa(1)), 'vuelven las partes: ' + await etapa(1)); await foto('g-explicar'); await ir();
+  for (let v = 0; v < 2; v++) { await p.waitForSelector('#rec-escribir:visible'); if (!v) await foto('g-parte'); while (await p.isVisible('#rec-escribir')) await texto('Mi parte ' + v); await p.waitForSelector('#rec-espera:visible'); await p.tap('#espera-seguir'); await p.waitForTimeout(150); if (!await p.isVisible('#rec-escribir')) break; }
+  await inicio(); ok(/Gemini está corrigiendo/.test(await etapa(1)) || !/por escribir/.test(await etapa(1)), 'no se piden dos veces el mismo día: ' + await etapa(1));
+  // Llega la corrección de Gemini con los cuatro estados.
+  const suyos = await p.evaluate(async ([rs]) => { const ev = await Envio.eventos(), h = []; for (const e of Explica.sinCorregir(ev)) { const r = rs.find(r => r.id === e.recorrido), t = r.pasos.filter(p => e.tipo === 'apunte' || p.pregunta === e.pregunta).flatMap(Explica.ideasDe), est = Object.fromEntries(t.map((x, i) => [x, e.tipo === 'parte' ? 'bien' : ['mal', 'medias', 'falta', 'bien'][i % 4]])); await Envio.guardar('veredicto', { recorrido: r.id, apunte: e.id, estados: est, faltan: t.filter(x => est[x] !== 'bien'), dijo: e.tipo === 'parte' ? {} : { [t[0]]: e.texto }, citas: e.tipo === 'parte' ? Object.fromEntries(t.map(x => [x, 'Mi parte'])) : {} }); h.push(e.tipo); } return h; }, [banco.recorridos]);
+  ok(suyos.includes('parte') && suyos.includes('apunte'), 'corregidos: ' + suyos.length); await abre(); await foto('g-aviso');
+  ok(/hueco|corrección/.test(await etapa(1)), 'avisa de lo nuevo: ' + await etapa(1));
+  await guiado(); await mapa(); await parte(1).getByText('Mi explicación').tap(); await p.waitForSelector('#rec-correccion:visible'); await foto('g-veredicto');
+  { const t = await p.innerText('#rec-correccion-lista'); ok(/Mal/.test(t) && /A medias/.test(t) && /Falta/.test(t) && /Pusiste: «Mis palabras»/.test(t), 'cuatro estados y lo que puso'); const n = await p.locator('#rec-correccion-lista .enlace').count(); await p.locator('#rec-correccion-lista .enlace').first().tap(); await p.waitForFunction(n => document.querySelectorAll('#rec-correccion-lista .enlace').length < n, n); ok((await eventos('discrepo')).length === 1, '«Sí lo puse» manda'); }
+  await p.tap('#rec-salir'); await mapa(); await p.tap('#mapa-volver');
+  // Fechas de cada fase, con textos y correcciones de prueba.
+  const x = resto[0], id = x.id, manda = (tipo, d) => p.evaluate(([t, d]) => Envio.guardar(t, d), [tipo, d]), todas = async (memoria, mal = []) => { const e = await manda('apunte', { recorrido: id, memoria, texto: 'Entera' }), t = x.pasos.flatMap(p => p.ideas || [p.modelo]); await manda('veredicto', { recorrido: id, apunte: e.id, faltan: mal, estados: Object.fromEntries(t.map(y => [y, mal.includes(y) ? 'mal' : 'bien'])), dijo: {}, citas: {} }); await p.waitForTimeout(10); };
+  await p.evaluate(async id => { for (const e of await Envio.eventos()) if (e.recorrido === id && ['apunte', 'parte', 'veredicto', 'marca'].includes(e.tipo)) await new Promise(k => { const q = indexedDB.open('app-estudio', 1); q.onsuccess = () => { const t = q.result.transaction('eventos', 'readwrite'); t.objectStore('eventos').delete(e.id); t.oncomplete = k; }; }); }, id);
+  const malo = (x.pasos[0].ideas || [x.pasos[0].modelo])[0];
+  await todas(false, [malo]); await es(id, { fase: 'partes', n: 1, sabida: false, dias: 1 });
+  await todas(false); await es(id, { fase: 'partes', n: 1, sabida: false, dias: 1 });
+  await todas(true); await es(id, { fase: 'semana', n: 0, sabida: false, dias: 7 });
+  await atrasa(7); await todas(true); await es(id, { fase: 'mes', n: 0, sabida: true, dias: 30 });
+  await manda('respuesta', { pregunta: x.pasos[0].pregunta, modo: 'opciones', acierto: false, seguro: true, enunciado: 'q', libre: false, repeticion: false, ayuda: false }); await es(id, { fase: 'partes', n: 1, sabida: false, dias: 2 });
   await b.close();
 })();

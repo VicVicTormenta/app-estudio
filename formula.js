@@ -208,5 +208,60 @@
     return m;
   }
 
-  g.Formula = { partir, leer, valor, variables, comoEcuacion, resolver, resolverSistema, propagar, lados, equivalente, dibujar };
+  // ---- Mover letras de sitio: despejar una letra y poner una fórmula dentro de otra ----
+  // Cada letra lleva una marca (`k`) que la acompaña al moverse, para poder animarla.
+  let marca = 0;
+  const copia = (n, f = x => x) => { const c = { ...n }; if (n.a) c.a = copia(n.a, f); if (n.b) c.b = copia(n.b, f); return f(c); };
+  const marcar = n => copia(n, x => x.t === 'var' || x.t === 'num' ? { ...x, k: ++marca } : x);
+  const sinPar = n => n.t === 'par' ? sinPar(n.a) : n;
+  // Escribe el árbol como fichas, con los paréntesis que hagan falta.
+  const RANGO = { '=': 0, '+': 1, '−': 1, neg: 1, '×': 2, '÷': 2, '√': 3, '²': 4, num: 5, var: 5 };
+  function texto(n) {
+    n = sinPar(n);
+    const hijo = (x, min) => { x = sinPar(x); return RANGO[x.t] < min ? '( ' + texto(x) + ' )' : texto(x); };
+    switch (n.t) {
+      case 'num': return n.s === 'π' ? 'π' : [...n.s].join(' ');
+      case 'var': return n.v;
+      case 'neg': return '− ' + hijo(n.a, 2);
+      case '√': return '√ ' + hijo(n.a, 3);
+      case '²': return hijo(n.a, 5) + ' ²';
+      case '=': return texto(n.a) + ' = ' + texto(n.b);
+      case '+': return hijo(n.a, 1) + ' + ' + hijo(n.b, 1);
+      case '−': return hijo(n.a, 1) + ' − ' + hijo(n.b, 2);
+      case '×': return hijo(n.a, 2) + ' × ' + hijo(n.b, 3);
+      default: return hijo(n.a, 2) + ' ÷ ' + hijo(n.b, 3);
+    }
+  }
+  // Lo que se puede pasar entero al otro lado: los sumandos y, si no hay sumas, los factores de arriba y de abajo.
+  // Devuelve la pieza que contiene la ficha `k` y cómo queda su lado sin ella (null si era lo único que había).
+  const lleva = (n, k) => n.k === k || !!n.a && lleva(n.a, k) || !!n.b && lleva(n.b, k);
+  function pieza(lado, k) {
+    const n = sinPar(lado);
+    if (n.t === '÷' && sinPar(n.a).t !== '+' && lleva(n.a, k)) { const r = pieza(n.a, k); return { pieza: r.pieza, resto: { t: '÷', a: r.resto || { t: 'num', n: 1, s: '1', k: ++marca }, b: n.b } }; }
+    if (n.t === '×' || n.t === '÷' || n.t === '+' || n.t === '−') {
+      const enA = lleva(n.a, k), x = enA ? n.a : n.b, otro = enA ? n.b : n.a, suma = n.t === '+' || n.t === '−', y = sinPar(x);
+      const baja = suma ? y.t === '+' || y.t === '−' : n.t === '÷' ? y.t === '×' : y.t === '×' || y.t === '÷';
+      const r = baja ? pieza(x, k) : { pieza: y, resto: null };
+      if (r.resto) return { pieza: r.pieza, resto: enA ? { ...n, a: r.resto } : { ...n, b: r.resto } };
+      return { pieza: r.pieza, resto: n.t === '−' && enA ? { t: 'neg', a: otro } : n.t === '÷' && enA ? { t: '÷', a: { t: 'num', n: 1, s: '1', k: ++marca }, b: otro } : otro };
+    }
+    return { pieza: n, resto: null };
+  }
+  // Pasa esa pieza al otro lado con la operación que él diga. No comprueba si es la que toca.
+  function pasar(ec, k, op) {
+    const enA = lleva(ec.a, k), { pieza: x, resto } = pieza(enA ? ec.a : ec.b, k), o = sinPar(enA ? ec.b : ec.a), uno = o.t === 'num' && o.s === '1', cero = o.t === 'num' && o.s === '0', multiplica = op === '×' || op === '÷';
+    const queda = resto || { t: 'num', n: multiplica ? 1 : 0, s: multiplica ? '1' : '0', k: ++marca };
+    const nuevo = uno && op === '×' || cero && op === '+' ? x
+      : op === '×' && o.t === '÷' ? { t: '÷', a: sinPar(o.a).s === '1' ? x : { t: '×', a: o.a, b: x }, b: o.b }
+      : op === '÷' && o.t === '÷' ? { t: '÷', a: o.a, b: { t: '×', a: o.b, b: x } } : { t: op, a: o, b: x };
+    return enA ? { t: '=', a: queda, b: nuevo } : { t: '=', a: nuevo, b: queda };
+  }
+  const losDos = (ec, op) => { const f = n => { n = sinPar(n); return n.t === (op === '√' ? '²' : '√') ? n.a : { t: op, a: n }; }; return { t: '=', a: f(ec.a), b: f(ec.b) }; };
+  // Cambia `v` por lo que vale. Si sale más de una vez, las demás copias estrenan marca.
+  function sustituir(ec, v, por) {
+    let primera = true;
+    return copia(ec, x => { if (x.t !== 'var' || x.v !== v) return x; if (primera) { primera = false; return por; } return marcar(por); });
+  }
+
+  g.Formula = { partir, leer, valor, variables, comoEcuacion, resolver, resolverSistema, propagar, lados, equivalente, dibujar, marcar, texto, pieza, pasar, losDos, sustituir, sinPar, RANGO };
 })(globalThis);

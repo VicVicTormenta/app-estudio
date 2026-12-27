@@ -5,7 +5,7 @@ const A = path.join(__dirname, '..'), CAP = process.argv[3], banco = JSON.parse(
 const TOD = banco.conceptos;
 const TODO = +process.env.TODO || 0, PUERTO = 8123 + TODO;
 if (TODO) { banco.conceptos = banco.conceptos.filter((c, i) => !c.recorrido && i % 4 === TODO - 1); if (TODO === 1) banco.conceptos.push(...['codigo-colores', 'resistencia-de-un-receptor'].map(id => TOD.find(c => c.id === id)).filter(c => !banco.conceptos.includes(c))); banco.nuevasPorDia = banco.formulasNuevasPorDia = banco.examenPorDia = 99; for (const c of banco.conceptos) if (c.tras) c.tras = 'semilla'; }
-const M = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
+const M = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' };
 const servir = () => new Promise(k => { const s = http.createServer((q, r) => { let f = q.url.split('?')[0]; if (f === '/') f = '/index.html'; try { const b = fs.readFileSync(A + f); r.setHeader('content-type', M[f.split('.').pop()]); r.end(b); } catch { r.statusCode = 404; r.end(); } }); s.listen(PUERTO, () => k(s)); });
 const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCode = 1; };
 (async () => {
@@ -35,6 +35,11 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     return [c, p];
   };
   const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: `${CAP}/${nombre}.png`, fullPage: true }); };
+  // Lo que toca hoy, sin los minutos, que cambian con su ritmo.
+  const plan = async p => (await p.innerText('#camino')).replace(/, unos \d+ min/g, '').replace(/\n+/g, ' ');
+  const otras = async (p, boton) => { if (!await p.isVisible(boton)) await p.tap('#otras summary'); await p.tap(boton); };
+  const terminado = async p => /terminado/.test(await p.textContent('#saludo'));
+  const progreso = async p => { await p.tap('#ir-progreso'); await p.waitForTimeout(120); const t = []; for (const b of await p.locator('.pestanas button').all()) { await b.tap(); t.push(await p.innerText('#graficos .vista')); await foto(p, '9-progreso-' + t.length); ok(!/NaN|undefined/.test(t.at(-1)) && await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'progreso ' + t.length); } await p.tap('#ir-estudiar'); return t; };
   const eventos = p => p.evaluate(() => Envio.eventos());
   const pend = async p => (await eventos(p)).filter(e => !e.enviado).length;
   const escribe = async (p, f) => { for (const x of f.split(' ').flatMap(t => /^\d+$/.test(t) ? [...t] : [t])) await p.locator('#teclado button').filter({ hasText: new RegExp('^' + (x === '²' ? 'x²' : x.replace(/[()+]/g, '\\$&')) + '$') }).tap(); };
@@ -80,11 +85,15 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       await escribe(p, 'Listo');
       if (c.id === 'resistencia-conductor' && modo !== 'mal') { ok(/cambiado/.test(await p.textContent('#pista')), 'cambia la s por la S y lo dice'); await foto(p, 'u-4'); }
       if (porPasos && c.tipo === 'calculo') {
-        ok(await p.isVisible('#unir') && !(await p.isVisible('#paso-datos')) && await p.locator('#pasos button').count() === 2 && await p.locator('#lienzo button').count() === 0, 'pide unirlas, con el lienzo vacío'); await foto(p, 'u-1');
-        await escribe(p, c.pasos[1][1]); await p.waitForTimeout(500); await escribe(p, 'Listo'); ok(/Todavía queda I/.test(await p.textContent('#aviso')), 'avisa de la letra que sobra: ' + await p.textContent('#aviso')); await foto(p, 'u-2');
-        await p.tap('#sin-unir'); ok(await p.isVisible('#paso-datos') && await p.locator('#datos input').count() === 3, 'la app las une si se pide'); await p.tap('#volver'); await p.waitForTimeout(500);
-        await escribe(p, 'Listo'); ok(await p.isVisible('#unir'), 'vuelve a unir');
-        await escribe(p, c.pasos[2][1]); await p.waitForTimeout(500); await escribe(p, 'Listo');
+        const pieza = (v, n = 0) => p.locator(`#union [data-v="${v}"]`).nth(n), usa = t => p.locator('#union .u-ops button').filter({ hasText: new RegExp('^\\' + t + ' ') }).tap(), pon = () => p.locator('#union .fuerte').tap();
+        ok(await p.isVisible('#paso-unir') && !(await p.isVisible('#paso-datos')) && await p.locator('#union .u-ec').count() === 2, 'pide unirlas, tal como las escribió'); await foto(p, 'u-1');
+        await p.tap('#sin-unir'); ok(await p.isVisible('#paso-datos') && await p.locator('#datos input').count() === 3, 'se puede seguir sin unirlas'); await p.tap('#volver'); await p.tap('#cambiar-formulas'); await escribe(p, 'Listo'); ok(await p.isVisible('#paso-unir'), 'vuelve a unir');
+        // P = U × I y U = R × I: despeja I él, con la operación que elija, y la cambia en la otra.
+        await pieza('R').tap(); await foto(p, 'u-2'); ok(await p.locator('#union .u-ops button').count() === 6 && !/bien|mal|error|correct/i.test(await p.innerText('#union')), 'deja elegir la operación y no dice nada');
+        await usa('÷'); ok(/^I/.test(await p.locator('#union .u-ec').nth(1).innerText()) && !/bien|mal|error|correct/i.test(await p.innerText('#union')), 'hace lo que él dice, aunque esté mal, sin avisar'); await p.locator('#union button', { hasText: 'Deshacer' }).tap();
+        await pieza('I').tap(); const cambia = p.locator('#union .u-cambio'); await cambia.tap(); await p.waitForTimeout(600); ok(await p.locator('#union .u-ec').count() === 1, 'queda una sola fórmula'); await foto(p, 'u-5');
+        await pon(); ok(/R tiene que quedar sola/.test(await p.innerText('#union')), 'sin despejar no calcula');
+        await pieza('R').tap(); await usa('×'); await pieza('P').tap(); await usa('÷'); await p.waitForTimeout(500); await foto(p, 'u-6'); await pon();
         ok(await p.locator('#datos input').count() === 2, 'solo pide los datos del enunciado'); await foto(p, 'u-3');
       }
     }
@@ -157,17 +166,17 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   // Si se pierde la clave guardada, se repone sola con la copia; sin copia, avisa de que las respuestas siguen ahí.
   await p.evaluate(() => Envio.ponerAjuste('clave', '')); await p.reload(); await p.waitForSelector('#inicio:visible'); await p.waitForFunction(async () => await Envio.ajuste('clave') === 'buena'); await p.waitForTimeout(400);
   ok((await eventos(p)).some(e => e.tipo === 'apertura' && e.clave === 'repuesta') && /compartido/.test(await p.innerText('#conexion')), 'la clave se repone sola');
-  await p.tap('#ir-estudiar'); ok(TODO || /tocan 10/.test(await p.textContent('#saludo')), 'banco descargado, tocan 10'); await foto(p, '0-inicio');
+  await p.tap('#ir-estudiar'); ok(TODO || /10 temas/.test(await plan(p)), 'banco descargado: ' + await plan(p)); await foto(p, '0-inicio');
   await c.close(); s.closeAllConnections(); s.close();
 
   // Sin conexión y con el servidor apagado: sesión entera.
   const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = c.pages()[0]; p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto(`http://localhost:${PUERTO}/`); await p.waitForSelector('#empezar:visible'); return [c, p]; };
   [c, p] = await seguirSin();
-  ok(TODO || /tocan 10/.test(await p.textContent('#saludo')), 'abre sin conexión con las preguntas');
+  ok(TODO || /10 temas/.test(await plan(p)), 'abre sin conexión con las preguntas');
   // Prueba de nivel: sin conexión, con pausa y cierre a medias, y sin tocar el repaso.
   if (banco.examen && !TODO) {
-    const ex = banco.examen, plan = [await p.textContent('#saludo'), await p.textContent('#plan')].join(), ancho = () => p.evaluate(() => document.documentElement.scrollWidth <= 360);
-    await p.tap('#ir-prueba'); await p.waitForSelector('#examen:visible');
+    const ex = banco.examen, antes = await plan(p), ancho = () => p.evaluate(() => document.documentElement.scrollWidth <= 360);
+    await otras(p, '#ir-prueba'); await p.waitForSelector('#examen:visible');
     const vistas = [], cual = async () => { const e = await p.textContent('#ex-enunciado'); return ex.preguntas.find(x => x.enunciado === e); };
     const toca = async t => p.locator('#ex-opciones button').filter({ has: p.locator('span', { hasText: new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).tap();
     let alta = 0;
@@ -182,8 +191,8 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       ok(!/[✓✗]/.test(await p.innerText('#examen')), 'sin corregir');
       if (i === 12) {
         await p.tap('#ex-pausa'); await p.waitForSelector('#inicio:visible'); ok(/12 de 40/.test(await p.textContent('#prueba-nota')), 'pausa: ' + await p.textContent('#prueba-nota')); await foto(p, 'n-pausa');
-        ok([await p.textContent('#saludo'), await p.textContent('#plan')].join() === plan, 'la prueba no cambia lo que toca hoy');
-        await c.close(); [c, p] = await seguirSin(); await p.tap('#ir-prueba'); await p.waitForSelector('#examen:visible');
+        ok(await plan(p) === antes, 'la prueba no cambia lo que toca hoy');
+        await c.close(); [c, p] = await seguirSin(); await otras(p, '#ir-prueba'); await p.waitForSelector('#examen:visible');
         ok((await cual()).id === vistas[5], 'al volver, va a la que quedó en blanco'); await p.tap('#ex-todas'); await foto(p, 'n-entrega'); await p.locator('#casillas button').nth(12).tap();
         ok((await cual()).id === x.id && await p.locator('#ex-opciones [aria-pressed=true]').count() === 1, 'mismo orden y respuesta guardada tras cerrar');
       }
@@ -198,8 +207,8 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     ok(await p.locator('#nota-bloques .bloque').count() === 7 && await p.locator('#nota-lista details').count() === 40, 'por bloques y corrección');
     for (const d of await p.locator('#nota-lista summary').all()) await d.evaluate(e => e.click());
     await p.waitForTimeout(100); ok(await p.locator('#nota-lista .ok').count() === 40 && await p.locator('#nota-lista .no').count() === 4 && await ancho() && !/undefined|NaN/.test(await p.innerText('#nota')), 'corrección completa'); await foto(p, 'n-correccion');
-    await p.tap('#nota-volver'); await p.waitForSelector('#inicio:visible'); ok(/Ver el resultado/.test(await p.textContent('#ir-prueba')) && [await p.textContent('#saludo'), await p.textContent('#plan')].join() === plan, 'tras entregar, el día sigue igual'); await foto(p, 'n-inicio');
-    await p.tap('#ir-progreso'); await p.waitForTimeout(80); ok(/^0 hechas, quedan 10/.test(await p.innerText('#hoy')) && /^0 de/.test(await p.innerText('#temario')), 'el progreso no la cuenta'); await p.tap('#ir-estudiar');
+    await p.tap('#nota-volver'); await p.waitForSelector('#inicio:visible'); ok(/Ver el resultado/.test(await p.textContent('#ir-prueba')) && await plan(p) === antes, 'tras entregar, el día sigue igual'); await foto(p, 'n-inicio');
+{ const [, a, t] = await progreso(p); ok(/Todavía no hay respuestas/.test(a) && /^0 de 510/.test(t), 'el progreso no la cuenta: ' + a + t.slice(0, 60)); }
   }
   if (TODO) { await p.evaluate(async () => { for (const d of [3, 2]) await Envio.guardar('respuesta', { pregunta: 'semilla', modo: 'opciones', acierto: true, seguro: true, enunciado: 'x' + d, hora: new Date(Date.now() - d * 864e5).toISOString() }); }); await p.reload(); await p.waitForSelector('#empezar:visible'); }
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible');
@@ -210,12 +219,15 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       if (modos.retira === k) { await p.tap('#mala'); await p.fill('#motivo-mala', 'prueba'); await p.tap('text=Retirar la pregunta'); } else await p.tap('#siguiente');
       await p.waitForTimeout(30);
     }
-    await foto(p, '8-cierre'); await p.fill('#atasco', 'nada'); await p.tap('#form-cierre button'); await p.waitForTimeout(150);
-    return orden;
+    await foto(p, '8-cierre'); await p.tap('#comentario summary'); await p.fill('#atasco', 'nada'); await p.waitForTimeout(80);
+    // Seguir pasa a la etapa siguiente sin volver al inicio.
+    if (await p.isVisible('#pregunta')) return orden;
+    if (/^Seguir/.test(await p.textContent('#cierre-seguir'))) { await p.tap('#cierre-seguir'); await p.waitForSelector('#pregunta:visible'); return [...orden, ...await sesion({})]; }
+    await p.tap('#cierre-salir'); await p.waitForSelector('#inicio:visible'); return orden;
   };
   if (TODO) {
     const vistos = new Set(await sesion({}));
-    while (await p.isVisible('#empezar')) { await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); (await sesion({})).forEach(x => vistos.add(x)); }
+    while (!await terminado(p)) { await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); (await sesion({})).forEach(x => vistos.add(x)); }
     ok(vistos.size === banco.conceptos.length, 'todos los conceptos: ' + vistos.size);
     const ev = (await eventos(p)).filter(e => e.tipo === 'respuesta' && e.pregunta !== 'semilla');
     ok(ev.every(e => e.acierto), 'todo acertado; fallos: ' + ev.filter(e => !e.acierto).map(e => e.pregunta + ' ' + e.elegida));
@@ -224,8 +236,9 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   }
   const orden = await sesion({ 0: 'mal', foto: 0 });
   await p.waitForTimeout(100); ok(lecciones.length === 3 && orden.lastIndexOf(lecciones[2]) > 9, 'primer día: 3 lecciones, y las enseñadas vuelven al final');
-  ok(/terminado/.test(await p.textContent('#saludo')) && /25 de dic|mañana|\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
-  await p.tap('#ir-progreso'); await p.waitForTimeout(120); await foto(p, '9-progreso'); ok(/Todo hecho: 10/.test(await p.innerText('#hoy')) && /10 de unos 510/.test(await p.innerText('#temario')) && !/NaN|undefined/.test(await p.innerText('#progreso')) && await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'progreso'); await p.tap('#ir-estudiar');
+  ok(/terminado/.test(await p.textContent('#saludo')) && /\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
+  await p.tap('#empezar'); await p.waitForSelector('#resumen:visible'); await foto(p, '8-resumen'); ok(/de 7 bien y seguro/.test(await p.innerText('#resumen')) && /Mañana\n+\d+ repasos/.test(await p.innerText('#resumen')) && !/NaN|undefined/.test(await p.innerText('#resumen')), 'cómo ha ido el día: ' + (await p.innerText('#resumen')).replace(/\n+/g, ' ')); await p.tap('#resumen-volver');
+  { const [, a, t] = await progreso(p); ok(/de 7/.test(a) && /^10 de 510/.test(t), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
   ok(r.length === 10 && r.filter(e => e.ayuda).length === 3 && r[0].fallo === 'despeje', 'respuestas registradas');
   for (const dias of [1, 2]) {
@@ -236,14 +249,14 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   }
   ok(new Set(lecciones).size === lecciones.length && lecciones.some(l => banco.conceptos.find(c => c.id === l).ficha), 'cada lección una vez, con datos');
   // «Estudiar más», con el día terminado.
-  while (await p.isVisible('#empezar')) { ok(!(await p.isVisible('#mas')), 'sin terminar no se ofrece'); await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); await sesion({}); }
+  while (!await terminado(p)) { ok(!(await p.isVisible('#mas')), 'sin terminar no se ofrece'); await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); await sesion({}); }
   for (const vez of [1, 2]) {
     const antes = (await eventos(p)).filter(e => e.extra && e.tipo === 'respuesta' && !e.repeticion).length;
     ok(/Estudiar más: 5 temas nuevos/.test(await p.textContent('#mas')) && /añaden unos \d+ repasos.*Mañana ya tienes \d+ repaso/.test(await p.textContent('#mas-nota')), await p.textContent('#mas-nota')); await foto(p, 'm-mas-' + vez);
     await p.tap('#mas'); await p.waitForSelector('#pregunta:visible'); await sesion({});
-    ok((await eventos(p)).filter(e => e.extra && e.tipo === 'respuesta' && !e.repeticion && !e.libre).length === antes + 5 && /terminado/.test(await p.textContent('#saludo')), 'tanda extra de 5, y el día sigue terminado');
+    ok((await eventos(p)).filter(e => e.extra && e.tipo === 'respuesta' && !e.repeticion && !e.libre).length === antes + 5 && await terminado(p), 'tanda extra de 5, y el día sigue terminado');
   }
-  await p.tap('#ir-progreso'); await p.waitForTimeout(80); ok(/Todo hecho/.test(await p.innerText('#hoy')), 'progreso tras estudiar más: ' + (await p.innerText('#hoy')).replace(/\n/g, ' ')); await p.tap('#ir-estudiar');
+  await progreso(p);
   const todos = await eventos(p);
   ok(todos.some(e => e.tipo === 'leccion' && e.motivo === 'no-me-la-se'), 'botón no me la sé registrado');
   ok(todos.filter(e => e.tipo === 'respuesta' && e.seDeduce && e.formulaBien === false).length === 1, 'fórmulas buenas dadas por buenas');
@@ -265,7 +278,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   ok((await eventos(p)).filter(e => e.dispositivo).length === mios.length, 'el otro dispositivo sabe lo ya estudiado');
   // Los dos abiertos a la vez: lo mismo en pantalla, y lo que se hace en uno llega al otro.
   const [c1, p1] = await abrir(); await p1.waitForFunction(() => /Avance compartido/.test(document.querySelector('#conexion').innerText));
-  const resumen = async x => { await x.tap('#ir-progreso'); await x.waitForTimeout(100); const t = (await x.innerText('#hoy')) + (await x.innerText('#temario')) + (await x.innerText('#semana')); await x.tap('#ir-estudiar'); return t + await x.textContent('#saludo') + await x.textContent('#plan'); };
+  const resumen = async x => (await progreso(x)).slice(1).join() + await plan(x);
   ok(await resumen(p) === await resumen(p1), 'mismo avance en los dos'); await foto(p, 's-segundo');
   const n0 = (await eventos(p)).length; conflicto = 1;
   for (const [de, a, quien] of [[p, p1, 'del segundo al primero'], [p1, p, 'del primero al segundo']]) {
