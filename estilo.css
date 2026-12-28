@@ -24,7 +24,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .teclado button:active{background:var(--linea)}
 .teclado .v{background:light-dark(#cfe2f8,#1d416b);font-weight:650}
 .teclado .listo,.fuerte{background:var(--azul)!important;color:#fff!important}
-.teclado .listo{grid-column:span 360}.teclado .borra{grid-column:span 90}.teclado .otras{font-size:14px;letter-spacing:-.3px}.teclado[data-hoja='1'] .h2,.teclado[data-hoja='2'] .h1{display:none}.teclado .listo{font-size:16px}.teclado .largo{font-size:12.5px;letter-spacing:-.3px}
+.teclado .h2{grid-column:span 40}.teclado .otras.h2{font-size:12px}.teclado .listo{grid-column:span 360}.teclado .borra{grid-column:span 90}.teclado .otras{font-size:14px;letter-spacing:-.3px}.teclado[data-hoja='1'] .h2,.teclado[data-hoja='2'] .h1{display:none}.teclado .listo{font-size:16px}.teclado .largo{font-size:12.5px;letter-spacing:-.3px}
 .fuerte,.suave{min-height:52px;border:0;border-radius:15px;font:600 17px var(--letra);padding:0 18px;width:100%}
 .suave{background:var(--tecla);color:var(--ink)}
 .fila{display:flex;gap:10px}

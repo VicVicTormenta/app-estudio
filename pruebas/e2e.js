@@ -76,9 +76,10 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     if (sufijo) await foto(p, sufijo + '-1-enunciado');
     const leccion = await p.isVisible('#paso-leccion');
     if (leccion) { lecciones.push(c.id); await foto(p, 'l-' + c.id); ok(!(await p.isVisible('#enunciado')) && !/[{}]|undefined|NaN/.test(await p.innerText('#leccion')), 'lección: ' + c.id); await p.tap('#tapar'); if (c.formula) ok((await p.locator('#lienzo button').count()) === 0, 'lienzo vacío tras la lección'); }
-    else if (c.tras) { ok(await p.isVisible('#paso-opciones') && await p.isVisible('#abrir-borrador') && await p.textContent('#pista') === 'Nivel examen', 'nivel examen directo: ' + c.id); if (!probado) { probado = true; await borrador(p, '#abrir-borrador', 'b-repaso'); } }
+    else if (c.tras) { if (await p.isVisible('#paso-eleccion')) { ok(c.variantes.some(v => v.cuenta) && !(await p.isVisible('#no-la-se')), 'de cálculo, deja elegir fórmula: ' + c.id); await p.tap('#con-opciones'); } ok(await p.isVisible('#paso-opciones') && await p.isVisible('#abrir-borrador') && await p.textContent('#pista') === 'Nivel examen', 'nivel examen directo: ' + c.id); if (!probado) { probado = true; await borrador(p, '#abrir-borrador', 'b-repaso'); } }
     else if (await p.isVisible('#paso-eleccion')) await p.tap(c.formula ? '#con-formula' : '#con-opciones');
     else ok(!c.formula && await p.isVisible('#paso-opciones'), 'el enunciado ya nombra las respuestas: ' + c.id);
+    if (leccion && !c.formula && await p.isVisible('#paso-eleccion')) await p.tap('#con-opciones');
     if (leccion && !c.formula) ok(await p.isVisible('#enunciado') && (await p.isVisible('#paso-escribir') || await p.isVisible('#paso-opciones')), 'tras la ficha se contesta: ' + c.id);
     if (!leccion && noSe && c.formula) { noSe = false; await p.tap('#no-la-se'); ok(await p.isVisible('#paso-leccion'), 'no me la sé'); await p.tap('#tapar'); }
     if (c.formula) {

@@ -121,4 +121,16 @@ if (x) {
   const antes = Repaso.sesion(banco, [ev(0)], new Date(t0), 15), luego = Repaso.sesion(banco, [ev(0), ...l], new Date(t0), 15);
   ok(antes.nuevas === luego.nuevas && antes.repasos === luego.repasos && antes.est.size === luego.est.size && antes.porEnsenar.size === luego.porEnsenar.size, 'no toca el repaso');
 }
+
+// Cuentas sueltas: la cuenta con números da el resultado, la app la acepta y ninguna respuesta falsa vale.
+let nc = 0;
+for (const c of banco.conceptos) c.variantes.forEach((v, i) => {
+  const k = v.cuenta; if (!k) return; nc++;
+  const lee = f => F.comoEcuacion(F.leer(F.partir(f))), r = F.resolverSistema(k.cuenta.map(lee), k.incognita, {}), q = { ...k, falsas: v.falsas || [] };
+  ok(!c.formula && P.cuentaBien(q, r), c.id + ' ' + i + ' cuenta: ' + r); k.formulas.forEach(lee);
+  const n = P.numero((String(v.correcta).match(/[\d.,]*\d/) || [''])[0]);
+  ok([1, 1e3, 1e-3, 1e6, 1e-6].some(e => Math.abs(k.valor * e / n - 1) < 0.03), c.id + ' ' + i + ' no coincide con ' + v.correcta);
+  ok(P.falloCuenta(q, k.valor * 1.37).tipo && P.falloCuenta(q, k.valor * 1e4).tipo === 'unidades', c.id + ' fallo');
+});
+ok(nc >= 50, 'cuentas sueltas: ' + nc); console.log('cuentas sueltas:', nc);
 console.log(mal ? mal + ' fallos' : 'todo bien'); process.exit(mal ? 1 : 0);

@@ -61,7 +61,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   // Al día siguiente están en los repasos, con otro enunciado.
   await p.evaluate(async () => { for (const e of await Envio.eventos()) await new Promise(k => { const q = indexedDB.open('app-estudio', 1); q.onsuccess = () => { const t = q.result.transaction('eventos', 'readwrite'); t.objectStore('eventos').put({ ...e, hora: new Date(new Date(e.hora) - 864e5).toISOString() }); t.oncomplete = k; }; }); });
   await abre(); const toca = total - m.datos.length + 3; ok(await etapa(0) === `${toca} preguntas`, 'vuelven mañana: ' + await etapa(0));
-  await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); const e = await p.textContent('#enunciado'); ok(await p.textContent('#pista') === 'El porqué' && !(await eventos('respuesta')).some(x => x.enunciado === e), 'sale como repaso, con otro enunciado');
+  await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible'); const e = await p.textContent('#enunciado'); ok(await p.textContent('#pista') === '' && !(await eventos('respuesta')).some(x => x.enunciado === e), 'sale como repaso, con otro enunciado');
   const w = banco.conceptos.flatMap(x => x.variantes).find(v => v.enunciado === e); await p.locator('#opciones button').filter({ hasText: w.correcta }).first().tap(); await p.tap('#seguro'); await p.waitForSelector('#explicacion svg'); await foto('g-repaso');
   await p.tap('#salir'); await p.waitForSelector('#inicio:visible'); await p.tap('#ir-temario'); await p.waitForSelector('.categoria'); ok(new RegExp(`de ${banco.conceptos.filter(x => x.tras && !x.recorrido).length} abiertas`).test(await p.innerText('#temario-lista')), 'no se mezclan con nivel examen');
   await p.tap('#ir-estudiar');

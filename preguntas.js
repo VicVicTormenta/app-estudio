@@ -73,6 +73,7 @@
     q.opciones = mezcla([{ t: correcta, ok: true }, ...falsas.slice(0, 2)]);
     q.correcta = correcta;
     q.enunciado = rellena(v.enunciado, q.m);
+    if (v.cuenta) q.cuenta = { ...v.cuenta, falsas };
     return q;
   }
   function valorError(c, e, q) {
@@ -169,5 +170,15 @@
     if (r !== null) for (const e of c.errores || []) if (Math.abs(r / valorError(c, e, q) - 1) < 0.004) return { tipo: e.tipo, porque: e.texto };
     return { tipo: 'formula', porque: 'Esa no es la fórmula que relaciona estos datos.' };
   }
-  g.Preguntas = { crear, formulaBien, corrige, falloEscrito, numero, COLORES, casi, fallo, rellena, cifras, num, conUnidad, mezcla, arreglaLetras };
+  // Una cuenta suelta se corrige por el resultado: vale cualquier camino.
+  const cuentaBien = (k, r) => r !== null && k.escalas.some(e => Math.abs(r / (k.valor * e) - 1) < 0.01);
+  function falloCuenta(k, r) {
+    if (r === null) return { tipo: 'formula', porque: 'Con lo que has escrito no sale ningún valor.' };
+    const f = k.falsas.find(f => { const n = numero((f.t.match(/^[−-]?[\d.,]+/) || [''])[0].replace(/[.,]$/, '')); return Math.abs(r / n - 1) < 0.01; });
+    if (f) return { tipo: f.tipo, porque: f.porque };
+    const p = Math.log10(Math.abs(r / k.valor));
+    if (Math.abs(p - Math.round(p)) < 0.004) return { tipo: 'unidades', porque: 'La cuenta está bien planteada, pero algún dato no está en su unidad. Mira los mili, los kilo y los mega.' };
+    return { tipo: 'formula', porque: `Tu cuenta da ${conUnidad(r)}. Compárala con la de abajo.` };
+  }
+  g.Preguntas = { cuentaBien, falloCuenta, crear, formulaBien, corrige, falloEscrito, numero, COLORES, casi, fallo, rellena, cifras, num, conUnidad, mezcla, arreglaLetras };
 })(globalThis);
