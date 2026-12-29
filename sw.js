@@ -1,7 +1,7 @@
 // Sube VERSION en cada cambio para que los dispositivos descarguen la app nueva.
-const VERSION = 'app-estudio-v22';
+const VERSION = 'app-estudio-v23';
 const FICHEROS = ['./', 'index.html', 'estilo.css', 'formula.js', 'envio.js', 'fsrs.js', 'repaso.js', 'explica.js', 'preguntas.js', 'examen.js', 'union.js', 'tiempo.js', 'progreso.js', 'temario.js', 'avisos.js', 'lexend.woff2', 'qrcode.js', 'app.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
-importScripts('envio.js?v=22');
+importScripts('envio.js?v=23');
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(VERSION);

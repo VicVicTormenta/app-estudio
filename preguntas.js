@@ -4,7 +4,7 @@
   const num = (x, d = 2) => x.toLocaleString('es-ES', { maximumFractionDigits: d });
   const elige = a => a[Math.floor(Math.random() * a.length)];
   const mezcla = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const cifras = x => String(+x.toPrecision(10)).replace('.', ',');
+  const cifras = x => { x = +x.toPrecision(10); return Math.abs(x) < 1e-6 ? x.toLocaleString('es-ES', { maximumFractionDigits: 20 }) : String(x).replace('.', ','); };
   const rellena = (s, m) => s.replace(/\{([^{}]+)\}/g, (t, k) => k in m ? m[k] : t);
   const conUnidad = (x, u) => (Math.abs(x) >= 1000 ? num(x, 0) : Math.abs(x) < 0.01 && x ? cifras(+x.toPrecision(2)) : num(x)) + (u ? ' ' + u : '');
 
@@ -142,6 +142,9 @@
   const QUE_ES = { s: 'el deslizamiento', S: 'la sección o la potencia aparente', p: 'los pares de polos', P: 'la potencia', 'ρ': 'la resistividad', n: 'la velocidad', 'η': 'el rendimiento' };
   function arreglaLetras(c, fichas) {
     const suyas = new Set([...Object.keys(c.vars), ...(c.pasos || []).flatMap(p => F.partir(p[1]))]), cambios = {};
+    // Nombres igual de buenos para la misma cosa en esta pregunta (XC por X en un condensador): valen sin decir nada.
+    const igual = c.iguales || {}, otros = new Set(fichas.filter(t => t in igual));
+    if (otros.size === 1 && !fichas.includes(igual[[...otros][0]])) fichas = fichas.map(t => igual[t] || t);
     const nuevas = fichas.map(t => {
       if (suyas.has(t) || !PARECIDAS[t]) return t;
       const b = PARECIDAS[t].find(x => x in c.vars && !fichas.includes(x));
