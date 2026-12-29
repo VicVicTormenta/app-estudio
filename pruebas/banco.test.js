@@ -43,13 +43,13 @@ console.log('intervalos', dias([ev(0)]), dias([ev(0), ev(3)]), dias([ev(0), ev(3
 ok(dias([ev(0, { seguro: false })]) >= 2 && dias([ev(0, { acierto: false })]) === 1, 'la duda vuelve más tarde que el fallo');
 const s = Repaso.sesion(banco, [ev(0, { formulaBien: true })], new Date(t0), 15); ok(!s.cola.some(c => c.id === id), 'la hecha hoy no repite');
 const nf = x => x.cola.filter(c => c.formula).length;
-ok(s.cola.length === 9 && nf(s) <= 3, 'hecha una, quedan 9 nuevas y 3 fórmulas como mucho: ' + s.cola.length + ' ' + nf(s));
-const z0 = Repaso.sesion(banco, [], new Date(t0), 15); ok(z0.cola.length === 10 && nf(z0) === 3, 'primer día: 10 con 3 fórmulas');
+ok(s.cola.length === banco.nuevasPorDia - 1 && nf(s) <= 3, 'hecha una, quedan las demás nuevas y 3 fórmulas como mucho: ' + s.cola.length + ' ' + nf(s));
+const z0 = Repaso.sesion(banco, [], new Date(t0), 15); ok(z0.cola.length === banco.nuevasPorDia && nf(z0) === 3, 'primer día: las del banco con 3 fórmulas');
 // Máximo de repasos al día: por encima no entra nada nuevo.
 const muchos = { ...banco, repasosPorDia: 20 }, viejas = banco.conceptos.slice(0, 25).map(c => ev(0, { pregunta: c.id, seguro: false })), dia2 = new Date(t0 + 2 * D);
 const z1 = Repaso.sesion(muchos, viejas, dia2, 15); ok(z1.repasos === 20 && z1.nuevas === 0 && z1.atasco && z1.cola.length === 15, 'máximo de repasos');
 const z2 = Repaso.sesion(muchos, [...viejas, ...z1.cola.map(c => ev(2, { pregunta: c.id }))], dia2, 15); ok(z2.repasos === 5 && z2.nuevas === 0, 'segunda sesión: lo que queda');
-ok(Repaso.sesion({ ...banco, repasosPorDia: 60 }, viejas, dia2, 15).nuevas === 10, 'por debajo del máximo sí entran nuevas');
+ok(Repaso.sesion({ ...banco, repasosPorDia: 60 }, viejas, dia2, 15).nuevas === banco.nuevasPorDia, 'por debajo del máximo sí entran nuevas');
 const TECLAS = 'P Q S U I R X Z E L C f n p s ρ η π cosφ senφ UL UF Um R1 R2 R3 R4 Rt N t'.split(' ');
 for (const c of banco.conceptos) if (c.formula) ok([c.formula, ...(c.pasos || []).map(x => x[1])].flatMap(f => F.partir(f)).every(t => TECLAS.includes(t) || /^[\d,=×÷+−√²()]$/.test(t)), c.id + ' teclas');
 const pasos = (id, ...l) => P.formulaBien(banco.conceptos.find(c => c.id === id), l.map(x => F.comoEcuacion(F.leer(F.partir(x)))));
@@ -81,7 +81,8 @@ ok(!Repaso.sesion(banco, [], new Date(t0), 15).vivos.some(esEx), 'nivel examen c
 const b0 = deEx.slice(0, 5).map(c => c.tras), dos = (n, x) => b0.slice(0, n).flatMap(p => [ev(0, { pregunta: p }), ev(3, { pregunta: p, ...x })]), en = d => new Date(t0 + d * D);
 const y1 = Repaso.sesion(banco, dos(1), en(4), 15); ok(y1.vivos.filter(esEx).length === 1 && y1.cola.filter(esEx)[0]?.tras === b0[0], 'se abre tras dos días seguros');
 ok(!Repaso.sesion(banco, dos(1, { seguro: false }), en(4), 15).vivos.some(esEx), 'con duda sigue cerrada');
-const y5 = Repaso.sesion(banco, dos(5), en(4), 15); ok(y5.vivos.filter(esEx).length === 5 && y5.cola.filter(esEx).length === 3 && y5.nuevas === 10, 'tres al día dentro de las diez: ' + y5.cola.filter(esEx).length + ' ' + y5.nuevas);
+{ const q = P.crear(banco.conceptos.find(c => c.id === 'resistividad-cobre-aluminio'), {}); q.escribe = { modo: 'numero', valor: 1 / 58 }; ok(P.corrige(q, '1/58') && P.corrige(q, '1 / 58 Ω·mm²/m') && !P.corrige(q, '1/36') && !P.corrige(q, '1/0'), 'acepta fracciones'); }
+const y5 = Repaso.sesion(banco, dos(5), en(4), 15); ok(y5.vivos.filter(esEx).length === 5 && y5.cola.filter(esEx).length === 3 && y5.nuevas === banco.nuevasPorDia, 'tres al día dentro del tope: ' + y5.cola.filter(esEx).length + ' ' + y5.nuevas);
 const una = y1.cola.find(esEx)?.id, ex3 = e3 => Repaso.sesion(banco, [...dos(1), ev(4, { pregunta: una, enunciado: 'a' }), ev(8, { pregunta: una, enunciado: 'b' }), ev(20, { pregunta: una, enunciado: e3 })], en(21), 15).est.get(una).sabida;
 ok(ex3('a'), 'dos enunciados bastan');
 ok(Repaso.sesion(banco, [...dos(1), ev(4, { pregunta: una }), ev(5, { pregunta: b0[0], acierto: false })], en(6), 15).vivos.some(c => c.id === una), 'ya vista, no se vuelve a cerrar');
@@ -95,7 +96,7 @@ ok(!m2.cola.length && m2.mas.tipo === 'repasos' && m2.mas.total === 5 && m2.mas.
 const m3 = Repaso.sesion(muchos, [...c3, ...m2.mas.cola.map(c => ev(2, { pregunta: c.id }))], dia2, 15); ok(!m3.cola.length && m3.mas.tipo === 'nuevas' && m3.mas.cola.length === 5, 'luego, nuevas aunque se haya pasado el tope');
 let acum = d1, vueltas = 0; for (let m; (m = Repaso.sesion(banco, acum, new Date(t0), 15).mas) && vueltas < 60; vueltas++) acum = [...acum, ...hechasEn(m.cola, 0)];
 ok(new Set(acum.map(e => e.pregunta)).size === banco.conceptos.filter(c => !c.tras).length, 'se puede llegar hasta el último tema: ' + vueltas + ' tandas');
-ok(Repaso.sesion(banco, [...d1, ...hechasEn(m1.mas.cola, 0)], new Date(t0 + D), 15).nuevas === 10, 'mañana, el tope normal');
+ok(Repaso.sesion(banco, [...d1, ...hechasEn(m1.mas.cola, 0)], new Date(t0 + D), 15).nuevas === banco.nuevasPorDia, 'mañana, el tope normal');
 // Prueba tipo examen.
 const X = Examen, x = banco.examen;
 if (x) {

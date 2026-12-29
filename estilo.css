@@ -193,3 +193,11 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #nav{max-width:none}#nav button{max-width:180px}#nav{justify-content:center}
 @media(min-width:900px){#graficos .vista>:not(section){grid-column:1/-1}}
 #pregunta:has(#paso-formula:not([hidden])){gap:8px}#pregunta:has(#paso-formula:not([hidden])) #enunciado{font-size:16.5px;line-height:1.35}
+
+#avisar{position:absolute;top:10px;right:max(10px,calc(50vw - 274px));z-index:4;}.avisar{flex:none;width:44px;height:44px;padding:0;margin:0 0 0 auto;border:0;background:none;box-shadow:none;color:var(--gris);display:grid;place-items:center}.avisar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cima{padding-right:40px}main>h1,#inicio>#fecha,#inicio>h1,main>section>h1:first-child,#examen .cabecera{padding-right:44px}
+#aviso-nuevo{width:min(100% - 24px,520px);max-height:92dvh;border:0;border-radius:18px;padding:14px 16px 18px;background:var(--bg);color:var(--ink)}#aviso-nuevo::backdrop{background:rgba(0,0,0,.45)}#aviso-form{display:grid;gap:12px}#aviso-form p,#aviso-form h2{margin:0}#aviso-form>.fila:first-child{justify-content:space-between;align-items:center}
+#aviso-clase [aria-pressed=true]{background:var(--azul);color:#fff}#aviso-clase button{padding:0 8px;font-size:16px}#aviso-retira:empty,#aviso-falta:empty{display:none}#aviso-foto{display:grid;gap:6px;justify-items:center;text-align:center}#aviso-foto img{max-width:100%;max-height:200px;border:1px solid var(--linea);border-radius:10px}
+#aviso-hecho{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:6;width:max-content;max-width:calc(100% - 32px);margin:0;padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--bg)}
+#avisos-lista{display:grid;gap:12px}.aviso p{margin:0}.aviso small{color:var(--gris)}#ver-avisos{justify-self:start;align-self:flex-start;padding:0;color:var(--azul2)}#ver-avisos.nueva{font-weight:650}
+@media(pointer:coarse){body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}}

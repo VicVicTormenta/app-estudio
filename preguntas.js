@@ -98,6 +98,8 @@
   // ---- Respuestas escritas ----
   function numero(s) {
     s = s.trim().replace(/\s/g, '').replace(/[−–]/g, '-');
+    // También vale una fracción: 1/58.
+    if (/^[^/]+\/[^/]+$/.test(s)) { const [a, b] = s.split('/').map(numero); return b ? a / b : NaN; }
     if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '');
     s = s.replace(',', '.').replace(/^(-?)\.(?=\d)/, '$10.').replace(/(\d)\.$/, '$1');
     return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
@@ -122,7 +124,7 @@
     if (e.modo === 'bandas') return r.join() === q.bandas.join();
     if (e.modo === 'ohmios') return Math.abs(enOhmios(r) / q.gen.valor - 1) < 0.001;
     if (e.modo === 'hex' || e.modo === 'bin') return r.toUpperCase().replace(/^0X|[\s.]|H$/g, '').replace(/^0+/, '') === q.correcta.replace(/\s/g, '').replace(/^0+/, '');
-    if (e.modo === 'numero') { const x = numero(r.replace(/[^\d.,\-−–]/g, '')); return x >= (e.min ?? e.valor) - 1e-9 && x <= (e.max ?? e.valor) + 1e-9; }
+    if (e.modo === 'numero') { const f = r.match(/^\s*-?[\d.,]+\s*\/\s*[\d.,]+/)?.[0]; if (f && Math.abs(numero(f) / e.valor - 1) < 0.01) return true; const x = numero(r.replace(/[^\d.,\-−–]/g, '')); return x >= (e.min ?? e.valor) - 1e-9 && x <= (e.max ?? e.valor) + 1e-9; }
     return [q.correcta, ...(e.vale || [])].some(v => parecida(llano(r), llano(v)));
   }
   function falloEscrito(q, r) {

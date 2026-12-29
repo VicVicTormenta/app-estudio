@@ -23,10 +23,25 @@
     return { esta: una(0), pasada: una(-7) };
   }
   const enTexto = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
-  // Lo que cuesta de verdad cada pregunta, con su explicación: tiempo total entre preguntas hechas.
-  function porPregunta(eventos, dias) {
-    const n = eventos.filter(e => e.tipo === 'respuesta' && !e.repeticion).length, s = [...dias.values()].reduce((a, x) => a + x.segundos, 0);
-    return n < 30 ? 70 : Math.min(150, Math.max(35, s / n));
+  // Lo que tarda él en cada actividad, en segundos, con lo de los últimos siete días.
+  // Cada rato entre dos registros es de lo que se cierra al final de ese rato. Con pocos datos, pesa más el valor de partida.
+  const PARTIDA = { repaso: 35, nueva: 75, parte: 95, hueco: 35, paso: 40, escrita: 400 }, PESO = { repaso: 10, nueva: 5, parte: 3, hueco: 5, paso: 5, escrita: 2 }, QUIETO = 180, CORTE = 20 * 60;
+  function costes(eventos, ahora) {
+    const desde = new Date(+new Date(ahora) - 7 * 864e5).toISOString(), suma = {}, n = {}, primera = new Map(), ultimo = {};
+    let resto = 0, total = 0;
+    for (const e of eventos.filter(e => !['tiempo', 'veredicto'].includes(e.tipo)).sort((a, b) => a.hora < b.hora ? -1 : 1)) {
+      const h = +new Date(e.hora) / 1000, ant = ultimo[e.dispositivo], pasa = ant ? h - ant : Infinity; ultimo[e.dispositivo] = h;
+      const vista = primera.has(e.pregunta) && primera.get(e.pregunta) !== clave(e.hora);
+      if (e.tipo === 'respuesta' && !primera.has(e.pregunta)) primera.set(e.pregunta, clave(e.hora));
+      if (e.hora < desde) continue;
+      const s = Math.max(pasa > CORTE ? 0 : Math.min(pasa, QUIETO), Math.min(e.segundos || 0, e.tipo === 'cierre' ? 0 : CORTE));
+      const que = e.tipo === 'parte' ? 'parte' : e.tipo === 'apunte' ? 'escrita' : e.tipo === 'leccion' ? 'nueva' : e.tipo !== 'respuesta' ? null : e.hueco ? 'hueco' : e.recorrido ? 'paso' : vista ? 'repaso' : 'nueva';
+      total += s; if (!que) { resto += s; continue; }
+      suma[que] = (suma[que] || 0) + s; if (e.tipo !== 'leccion' && !e.repeticion) n[que] = (n[que] || 0) + 1;
+    }
+    // Abrir, cerrar y leer correcciones se reparte entre todo.
+    const extra = total > resto ? Math.min(1.3, total / (total - resto)) : 1;
+    return Object.fromEntries(Object.entries(PARTIDA).map(([k, v]) => [k, (v * PESO[k] + (suma[k] || 0) * extra) / (PESO[k] + (n[k] || 0))]));
   }
-  g.Tiempo = { porDia, semana, enTexto, porPregunta, clave, mas, lunes };
+  g.Tiempo = { porDia, semana, enTexto, costes, clave, mas, lunes };
 })(globalThis);

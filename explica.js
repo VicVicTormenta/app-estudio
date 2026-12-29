@@ -71,9 +71,9 @@
   // Explicaciones enviadas que Gemini aún no ha corregido.
   const sinCorregir = ev => { const con = new Set(ev.filter(e => e.tipo === 'veredicto').map(e => e.apunte)); return ev.filter(e => (e.tipo === 'apunte' || e.tipo === 'parte') && e.texto && !con.has(e.id)); };
   // El tema por pasos de hoy. Los estudios piden repartir y repasar antes de añadir; los números son criterio propio:
-  // entra uno si los repasos y lo pendiente de explicar caben en la meta del día, hay menos de dos sin aprender y han pasado dos días desde el último.
+  // entra uno si cabe en la meta del día con los repasos y lo pendiente de explicar, hay menos de tres sin aprender y han pasado dos días desde el último.
   // A la semana sin ninguno, entra aunque el día vaya cargado, menos con atasco de repasos. El empezado hoy sigue hasta acabarlo.
-  const CADA = 2, TOPE_DIAS = 7, ABIERTOS = 2;
+  const CADA = 2, TOPE_DIAS = 7, ABIERTOS = 3;
   function pasosDeHoy(banco, ev, ahora, { atasco, cabe }) {
     const hoy = +dia(ahora), inicio = new Map(), hechos = new Set();
     for (const e of ev) if (e.tipo === 'respuesta') { hechos.add(e.pregunta); if (!inicio.has(e.pregunta) || e.hora < inicio.get(e.pregunta)) inicio.set(e.pregunta, e.hora); }

@@ -173,13 +173,13 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   // Si se pierde la clave guardada, se repone sola con la copia; sin copia, avisa de que las respuestas siguen ahí.
   await p.evaluate(() => Envio.ponerAjuste('clave', '')); await p.reload(); await p.waitForSelector('#inicio:visible'); await p.waitForFunction(async () => await Envio.ajuste('clave') === 'buena'); await p.waitForTimeout(400);
   ok((await eventos(p)).some(e => e.tipo === 'apertura' && e.clave === 'repuesta') && /compartido/.test(await p.innerText('#conexion')), 'la clave se repone sola');
-  await p.tap('#ir-estudiar'); ok(TODO || /10 temas/.test(await plan(p)), 'banco descargado: ' + await plan(p)); await foto(p, '0-inicio');
+  await p.tap('#ir-estudiar'); ok(TODO || /7 temas/.test(await plan(p)), 'banco descargado: ' + await plan(p)); await foto(p, '0-inicio');
   await c.close(); s.closeAllConnections(); s.close();
 
   // Sin conexión y con el servidor apagado: sesión entera.
   const seguirSin = async () => { const c = await chromium.launchPersistentContext(dir, { viewport: { width: 360, height: 720 }, offline: true, hasTouch: true, deviceScaleFactor: 2, timezoneId: 'Europe/Madrid' }); const p = llana(c.pages()[0]); p.on('pageerror', e => ok(false, 'pageerror ' + e.message)); p.setDefaultTimeout(4000); await p.goto(`http://localhost:${PUERTO}/`); await p.waitForSelector('#empezar:visible'); return [c, p]; };
   [c, p] = await seguirSin();
-  ok(TODO || /10 temas/.test(await plan(p)), 'abre sin conexión con las preguntas');
+  ok(TODO || /7 temas/.test(await plan(p)), 'abre sin conexión con las preguntas');
   // Prueba de nivel: sin conexión, con pausa y cierre a medias, y sin tocar el repaso.
   if (banco.examen && !TODO) {
     const ex = banco.examen, antes = await plan(p), ancho = () => p.evaluate(() => document.documentElement.scrollWidth <= 360);
@@ -223,7 +223,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     const orden = [];
     for (let k = 0; await p.isVisible('#pregunta') && k < 40; k++) {
       orden.push((await contesta(p, modos[k] || 'bien', modos.foto === k ? 'a' : '')).id);
-      if (modos.retira === k) { await p.tap('#mala'); await p.fill('#motivo-mala', 'prueba'); await p.tap('text=Retirar la pregunta'); } else await p.tap('#siguiente');
+      if (modos.retira === k) { await p.tap('#mala'); await p.fill('#aviso-texto', 'prueba'); await p.tap('text=Enviar aviso'); await p.waitForSelector('#aviso-nuevo', { state: 'hidden' }); await p.tap('#siguiente'); } else await p.tap('#siguiente');
       await p.waitForTimeout(30);
     }
     await foto(p, '8-cierre'); await p.tap('#comentario summary'); await p.fill('#atasco', 'nada'); await p.waitForTimeout(80);
@@ -242,12 +242,12 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     return c.close();
   }
   const orden = await sesion({ 0: 'mal', foto: 0 });
-  await p.waitForTimeout(100); ok(lecciones.length === 10 && lecciones.filter(l => TOD.find(c => c.id === l).formula).length === 3 && orden.length > 19, 'primer día: 10 fichas, 3 de ellas fórmulas, y las enseñadas vuelven al final');
+  await p.waitForTimeout(100); ok(lecciones.length === 7 && lecciones.filter(l => TOD.find(c => c.id === l).formula).length === 3 && orden.length > 13, 'primer día: 7 fichas, 3 de ellas fórmulas, y las enseñadas vuelven al final');
   ok(/terminado/.test(await p.textContent('#saludo')) && /\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
-  await p.tap('#empezar'); await p.waitForSelector('#resumen:visible'); await foto(p, '8-resumen'); ok(/10 temas nuevos/.test(await p.innerText('#resumen')) && /Mañana\n+\d+ repasos/.test(await p.innerText('#resumen')) && !/NaN|undefined/.test(await p.innerText('#resumen')), 'cómo ha ido el día: ' + (await p.innerText('#resumen')).replace(/\n+/g, ' ')); await p.tap('#resumen-volver');
-  { const [, a, t] = await progreso(p); ok(/Todavía no hay/.test(a) && /^10 de 110/.test(t), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
+  await p.tap('#empezar'); await p.waitForSelector('#resumen:visible'); await foto(p, '8-resumen'); ok(/7 temas nuevos/.test(await p.innerText('#resumen')) && /Mañana\n+\d+ repasos/.test(await p.innerText('#resumen')) && !/NaN|undefined/.test(await p.innerText('#resumen')), 'cómo ha ido el día: ' + (await p.innerText('#resumen')).replace(/\n+/g, ' ')); await p.tap('#resumen-volver');
+  { const [, a, t] = await progreso(p); ok(/Todavía no hay/.test(a) && /^7 de 110/.test(t), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
-  ok(r.length === 10 && r.every(e => e.ayuda) && r[0].acierto === false, 'respuestas registradas');
+  ok(r.length === 7 && r.every(e => e.ayuda) && r[0].acierto === false, 'respuestas registradas');
   for (const dias of [1, 2]) {
     await p.clock.setFixedTime(new Date(Date.now() + dias * 864e5)); await p.reload(); await p.waitForSelector('#empezar:visible');
     console.log('   día', dias + 1, await p.textContent('#plan'));
@@ -274,7 +274,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await p.tap('#ir-progreso'); await p.tap('#tecnico summary'); await p.tap('#enviar-ya'); await p.waitForTimeout(700);
   const mios = await eventos(p), ids = Object.values(subidos).flatMap(x => x.eventos.map(e => e.id));
   ok(await pend(p) === 0 && new Set(ids).size === ids.length && ids.length === mios.length, 'todo enviado una vez, incluso con corte: ' + ids.length);
-  ok(/Pregunta mala|mala/.test(JSON.stringify(mios.map(e => e.tipo))) , 'pregunta retirada registrada');
+  ok(/aviso/.test(JSON.stringify(mios.map(e => e.tipo))) , 'pregunta retirada registrada');
   await c.close();
   // Segundo dispositivo: ve lo hecho en el primero.
   [c, p] = await abrir(fs.mkdtempSync(path.join(os.tmpdir(), 'perfil-')));

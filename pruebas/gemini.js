@@ -31,5 +31,15 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   ok(mensajes.some(m => /con explicación/.test(m)), 'el envío lanza la corrección'); ok(/Ver el porqué/.test(await p.textContent('#correccion-seguir')), 'lleva a los huecos');
   await p.tap('#correccion-seguir'); await p.waitForSelector('#rec-hueco:visible'); await p.tap('#hueco-pregunta'); await p.waitForSelector('#rec-paso:visible'); await p.locator('#rec-opciones button').first().tap(); await p.waitForTimeout(100);
   ok(await p.evaluate(async () => (await Envio.eventos()).some(e => e.tipo === 'respuesta' && e.hueco)) && await p.evaluate(async () => (await Envio.eventos()).some(e => e.tipo === 'visto')), 'hueco preguntado en el momento');
+  // Días después, solo las partes que faltaron: cada una se manda al acabarla y no se enseña nada hasta la última.
+  await p.evaluate(async D => { const ev = await Envio.eventos(), db = await new Promise(k => { const r = indexedDB.open('app-estudio'); r.onsuccess = () => k(r.result); }), t = db.transaction('eventos', 'readwrite'); for (const e of ev) t.objectStore('eventos').put({ ...e, hora: new Date(+new Date(e.hora) - 3 * D).toISOString()}); for (const x of ev.filter(e => e.tipo === 'respuesta')) t.objectStore('eventos').put({ ...x, id: 'hoy-' + x.pregunta, ayuda: false, seguro: true, acierto: true, hora: new Date().toISOString() }); await new Promise(k => { t.oncomplete = k; }); }, 864e5);
+  for (const k of Object.keys(subidos)) for (const e of subidos[k].eventos) e.hora = new Date(+new Date(e.hora) - 3 * 864e5).toISOString();
+  await p.reload(); await p.waitForSelector('#camino:visible'); const camino = await p.innerText('#camino'); mensajes.length = 0;
+  await p.tap('#empezar'); await p.waitForSelector('#rec-escribir:visible'); let n = 0;
+  for (; n < 9 && await p.isVisible('#rec-escribir'); n++) {
+    if (n) { await p.waitForTimeout(3600); ok(mensajes.filter(m => /con explicación/.test(m)).length >= n && await p.isVisible('#rec-escribir') && !(await p.isVisible('#rec-correccion')), `parte ${n} enviada mientras escribe la siguiente, sin enseñar nada`); }
+    await p.fill('#rec-texto', 'Se mide en megas, parte ' + n); await p.tap('#rec-listo'); await p.waitForTimeout(150);
+  }
+  await p.waitForSelector('#rec-correccion:visible'); await p.waitForFunction(() => !/Gemini sigue/.test(document.getElementById('rec-correccion').innerText)); ok(n > 1 && (await p.locator('#rec-correccion-lista > *').count()) >= n, `${n} partes corregidas`); if (CAP) await p.screenshot({ path: CAP + '/j-partes.png', fullPage: true });
   await b.close(); s.closeAllConnections(); s.close();
 })();

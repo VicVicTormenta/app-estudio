@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b4f9e">
@@ -22,6 +22,7 @@
     <ol id="camino" hidden></ol>
     <p id="mas-nota" hidden></p>
     <button type="button" id="mas" class="suave" hidden></button>
+    <button type="button" id="ver-avisos" class="enlace" hidden></button>
     <div id="conexion"><span role="status"></span><button type="button" class="enlace"></button></div>
     <p id="diagnostico" class="nota" hidden></p>
     <div class="pie"><button type="button" id="empezar" class="fuerte">Empezar</button></div>
@@ -101,11 +102,6 @@
       <div id="explicacion" hidden></div>
       <button type="button" id="siguiente" class="fuerte">Siguiente</button>
       <button type="button" id="mala" class="enlace">Esta pregunta está mal</button>
-      <form id="form-mala" hidden>
-        <label for="motivo-mala">¿Qué le pasa? Dejará de salir hasta que se revise.</label>
-        <textarea id="motivo-mala" rows="2"></textarea>
-        <button type="submit" class="suave">Retirar la pregunta</button>
-      </form>
     </div>
   </section>
 
@@ -217,6 +213,12 @@
     </form>
   </section>
 
+  <section id="avisos" hidden>
+    <h1 id="avisos-titulo" tabindex="-1">Tus avisos</h1>
+    <div id="avisos-lista"></div>
+    <button type="button" id="avisos-volver" class="suave">Volver al inicio</button>
+  </section>
+
   <section id="resumen" hidden>
     <h1 id="resumen-titulo" tabindex="-1">Cómo ha ido el día</h1>
     <div id="resumen-datos" class="vista"></div>
@@ -261,13 +263,27 @@
   </form>
   </details>
 </main>
+<button type="button" id="avisar" class="avisar" aria-label="Avisar de un fallo o una duda"><svg aria-hidden="true" viewBox="0 0 22 22"><path d="M5 20V3M5 4h12l-3 4 3 4H5"/></svg></button>
+<p id="aviso-hecho" role="status" class="dice" hidden></p>
 <nav id="nav">
   <button id="ir-estudiar" type="button" aria-current="page"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 9l7-6 7 6v8h-5v-5H8v5H3z"/></svg>Hoy</button>
   <button id="ir-temario" type="button"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 4.5h14M3 10h14M3 15.5h14"/></svg>Temario</button>
   <button id="ir-progreso" type="button"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 17v-6M10 17V4M16 17V8"/></svg>Progreso <span id="punto"></span></button>
 </nav>
+<dialog id="aviso-nuevo" aria-labelledby="aviso-titulo">
+  <form id="aviso-form">
+    <div class="fila"><h2 id="aviso-titulo">Avisar</h2><button type="button" id="aviso-cerrar" class="salir" aria-label="Cerrar"><svg aria-hidden="true" viewBox="0 0 22 22" class="equis"><path d="M4 4l14 14M18 4L4 18"/></svg></button></div>
+    <div id="aviso-clase" class="fila"><button type="button" class="suave" data-clase="fallo">Hay un fallo</button><button type="button" class="suave" data-clase="duda">Tengo una duda</button></div>
+    <p id="aviso-retira" class="nota"></p>
+    <label for="aviso-texto">¿Qué pasa?</label>
+    <textarea id="aviso-texto" rows="3"></textarea>
+    <p id="aviso-falta" role="status"></p>
+    <button type="submit" class="fuerte">Enviar aviso</button>
+    <div id="aviso-foto"></div>
+  </form>
+</dialog>
 <dialog id="tema" aria-labelledby="tema-titulo">
-  <div class="fila"><h2 id="tema-titulo"></h2><button type="button" id="tema-cerrar" class="salir" aria-label="Cerrar"><svg aria-hidden="true" viewBox="0 0 22 22" class="equis"><path d="M4 4l14 14M18 4L4 18"/></svg></button></div>
+  <div class="fila"><h2 id="tema-titulo"></h2><button type="button" class="avisar" aria-label="Avisar de un fallo o una duda"><svg aria-hidden="true" viewBox="0 0 22 22"><path d="M5 20V3M5 4h12l-3 4 3 4H5"/></svg></button><button type="button" id="tema-cerrar" class="salir" aria-label="Cerrar"><svg aria-hidden="true" viewBox="0 0 22 22" class="equis"><path d="M4 4l14 14M18 4L4 18"/></svg></button></div>
   <p id="tema-estado"></p>
   <div id="tema-ficha" class="explica"></div>
   <div id="tema-botones">
@@ -277,7 +293,7 @@
   </div>
 </dialog>
 <dialog id="borrador" aria-label="Borrador">
-  <div class="fila"><b>Borrador</b><button type="button" id="b-cerrar" class="enlace">Volver a la pregunta</button></div>
+  <div class="fila"><b>Borrador</b><button type="button" class="avisar" aria-label="Avisar de un fallo o una duda"><svg aria-hidden="true" viewBox="0 0 22 22"><path d="M5 20V3M5 4h12l-3 4 3 4H5"/></svg></button><button type="button" id="b-cerrar" class="enlace">Volver a la pregunta</button></div>
   <div id="b-arriba"><p id="b-enunciado"></p><div id="b-figura"></div><div id="b-lineas"></div></div>
   <div id="b-escribir">
     <div id="b-lienzo" class="lienzo" aria-label="Tu cuenta"></div>
@@ -303,6 +319,7 @@
 <script src="progreso.js"></script>
 <script src="temario.js"></script>
 <script src="examen.js"></script>
+<script src="avisos.js"></script>
 <script src="qrcode.js"></script>
 <script src="app.js"></script>
 </body>

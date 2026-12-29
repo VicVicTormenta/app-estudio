@@ -89,12 +89,13 @@
       const yaEstaba = r.status === 422 && (await fetch(ruta, { headers: cabeceras(clave), cache: 'no-store' })).ok;
       if (!r.ok && !yaEstaba) throw new Error(explicar(r.status));
       const ahora = Date.now();
-      await op('eventos', 'readwrite', s => { grupo.forEach(e => s.put({ ...e, enviado: ahora })); });
+      await op('eventos', 'readwrite', s => { grupo.forEach(({ captura, ...e }) => s.put({ ...e, enviado: ahora })); });
       enviados += grupo.length;
     }
     if (enviados && origen) await ponerAjuste('ultimoEnvio', { hora: Date.now(), n: enviados, origen });
     return { estado: 'ok', enviados };
   }
+  // Las capturas de los avisos solo ocupan sitio aquí hasta que se envían.
   // Trae el banco de preguntas y lo respondido en los otros dispositivos.
   const A_LA_VEZ = 8;
   async function traerYa(avisar) {
@@ -121,7 +122,7 @@
     for (let i = 0; i < faltan.length; i += A_LA_VEZ) {
       avisar?.(i, faltan.length);
       const grupo = faltan.slice(i, i + A_LA_VEZ), ds = await Promise.all(grupo.map(f => pedir('/git/blobs/' + f.sha, crudo)));
-      await op('eventos', 'readwrite', s => { for (const d of ds) d.eventos.forEach(e => s.put({ ...e, dispositivo: d.dispositivo, enviado: 1 })); });
+      await op('eventos', 'readwrite', s => { for (const d of ds) d.eventos.forEach(({ captura, ...e }) => s.put({ ...e, dispositivo: d.dispositivo, enviado: 1 })); });
       grupo.forEach(f => vistos.add(f.path));
       await ponerAjuste('vistos', [...vistos]);
       cambios = true;

@@ -34,7 +34,7 @@
   }
   function retiradas(eventos, conceptos) {
     const rev = new Map(conceptos.map(c => [c.id, c.rev]));
-    return new Set(eventos.filter(e => e.tipo === 'mala' && e.rev >= rev.get(e.pregunta)).map(e => e.pregunta));
+    return new Set(eventos.filter(e => (e.tipo === 'mala' || e.tipo === 'aviso' && e.clase === 'fallo') && e.rev >= rev.get(e.pregunta)).map(e => e.pregunta));
   }
   // Lo que la app aún no le ha enseñado: fórmulas que no ha escrito bien y datos que nunca ha contestado.
   function sinPresentar(conceptos, eventos) {
