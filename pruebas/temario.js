@@ -31,9 +31,9 @@ require('../explica.js');
   const eventos = t => p.evaluate(async t => (await Envio.eventos()).filter(e => e.tipo === t), t), nuevos = async () => p.locator('#camino li').nth(2).innerText();
   await abre(); ok(/Impedancia, por pasos, y \d temas?, unos \d+ min/.test(await nuevos()), 'el día trae un tema por pasos: ' + (await nuevos()).replace(/\n/g, ' ')); await foto('t-inicio');
   // Temario: categorías, unidades y un tema.
-  await p.tap('#ir-temario'); await p.waitForSelector('.categoria'); ok(await p.locator('.categoria').count() === banco.categorias.length && /1 de 110 temas empezados/.test(await p.innerText('#temario-lista')), 'categorías'); await foto('t-temario');
+  await p.tap('#ir-temario'); await p.waitForSelector('.categoria'); ok(await p.locator('.categoria').count() === banco.categorias.length && (await p.innerText('#temario-lista')).includes(`1 de ${banco.conceptos.filter(c => !c.tras).length} temas empezados`), 'categorías'); await foto('t-temario');
   await p.locator('.categoria').first().tap(); await p.waitForSelector('.unidades'); ok(await p.locator('.unidades section').count() === banco.categorias[0].unidades.length && await p.textContent('#temario-titulo') === banco.categorias[0].nombre, 'unidades'); await foto('t-unidades');
-  const id = banco.categorias[0].unidades[2].temas[0], tema = banco.conceptos.find(x => x.id === id); await p.locator(`.temas button[aria-label^="${tema.nombre},"]`).tap(); ok(/Sin empezar/.test(await p.textContent('#tema-estado')) && !(await p.isVisible('#tema-pasos')), 'hoja del tema'); await foto('t-hoja');
+  const id = 'mejor-conductor', tema = banco.conceptos.find(x => x.id === id); await p.locator(`.temas button[aria-label^="${tema.nombre},"]`).tap(); ok(/Sin empezar/.test(await p.textContent('#tema-estado')) && !(await p.isVisible('#tema-pasos')), 'hoja del tema'); await foto('t-hoja');
   await p.tap('#tema-leer'); await p.waitForSelector('#tema-ficha svg'); ok((await eventos('leccion')).length === 0, 'leer la ficha no cuenta'); await foto('t-ficha');
   await p.tap('#tema-estudiar'); await p.waitForSelector('#paso-leccion:visible'); await p.tap('#tapar');
   const vistos = new Set();

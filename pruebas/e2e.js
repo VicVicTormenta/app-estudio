@@ -3,7 +3,7 @@
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const A = path.join(__dirname, '..'), CAP = process.argv[3], banco = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').replace(/\u00a0/g, ' '));
 banco.mapas = []; // los temas por pasos y el temario se prueban en recorrido.js y temario.js
-const TOD = banco.conceptos;
+const TOD = banco.conceptos; const total = TOD.filter(c => !c.tras).length;
 const TODO = +process.env.TODO || 0, PUERTO = 8123 + TODO;
 if (TODO) { banco.conceptos = banco.conceptos.filter((c, i) => !c.recorrido && i % 4 === TODO - 1); if (TODO === 1) banco.conceptos.push(...['codigo-colores', 'resistencia-de-un-receptor'].map(id => TOD.find(c => c.id === id)).filter(c => !banco.conceptos.includes(c))); banco.nuevasPorDia = banco.formulasNuevasPorDia = banco.examenPorDia = 99; for (const c of banco.conceptos) if (c.tras) c.tras = 'semilla'; }
 const M = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' };
@@ -91,7 +91,11 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
       ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720 + document.querySelector('#pasos').offsetHeight + 60 * !!document.querySelector('#pasos').offsetHeight && document.documentElement.scrollWidth <= 360), 'teclado cabe: ' + c.id + ' ' + await p.evaluate(() => document.documentElement.scrollHeight));
       await escribe(p, 'Listo');
       if (c.id === 'resistencia-conductor' && modo !== 'mal') { ok(/cambiado/.test(await p.textContent('#pista')), 'cambia la s por la S y lo dice'); await foto(p, 'u-4'); }
-      if (porPasos && c.tipo === 'calculo') {
+      // U = R2 × I e I = E ÷ (R1 + R2): aquí basta con cambiar la I, no hay que despejar.
+      if (porPasos && c.id === 'divisor-tension') {
+        await p.locator('#union [data-v="I"]').last().tap(); await p.locator('#union .u-cambio').first().tap(); await p.waitForTimeout(600); ok(await p.locator('#union .u-ec').count() === 1, 'divisor: queda una sola fórmula');
+        await p.locator('#union .fuerte').tap(); ok(await p.locator('#datos input').count() === 3, 'divisor: pide los tres datos'); await foto(p, 'u-divisor');
+      } else if (porPasos && c.tipo === 'calculo') {
         const pieza = (v, n = 0) => p.locator(`#union [data-v="${v}"]`).nth(n), usa = t => p.locator('#union .u-ops button').filter({ hasText: new RegExp('^\\' + t + ' ') }).tap(), pon = () => p.locator('#union .fuerte').tap();
         ok(await p.isVisible('#paso-unir') && !(await p.isVisible('#paso-datos')) && await p.locator('#union .u-ec').count() === 2, 'pide unirlas, tal como las escribió'); await foto(p, 'u-1');
         await p.tap('#sin-unir'); ok(await p.isVisible('#paso-datos') && await p.locator('#datos input').count() === 3, 'se puede seguir sin unirlas'); await p.tap('#volver'); await p.tap('#cambiar-formulas'); await escribe(p, 'Listo'); ok(await p.isVisible('#paso-unir'), 'vuelve a unir');
@@ -115,7 +119,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
         ok(lista.some(x => x.toLocaleString('es-ES', { maximumFractionDigits: 4 }) === val), 'dato leído ' + k + '=' + val);
         await i.fill(String(parseFloat(val.replace(',', '.')) * (v.factor || 1)).replace('.', ','));
       }
-      await p.tap('text=Calcular');
+      await p.tap('button:text-is("Calcular"):visible');
       if (sufijo) await foto(p, sufijo + '-3-resultado');
     } else if (await p.isVisible('#paso-escribir')) {
       const e = await p.textContent('#enunciado');
@@ -215,7 +219,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     for (const d of await p.locator('#nota-lista summary').all()) await d.evaluate(e => e.click());
     await p.waitForTimeout(100); ok(await p.locator('#nota-lista .ok').count() === 40 && await p.locator('#nota-lista .no').count() === 4 && await ancho() && !/undefined|NaN/.test(await p.innerText('#nota')), 'corrección completa'); await foto(p, 'n-correccion');
     await p.tap('#nota-volver'); await p.waitForSelector('#progreso:visible'); await p.waitForTimeout(150); ok(/Ver el resultado/.test(await p.textContent('#ir-prueba')), 'el resultado queda en Progreso'); await p.tap('#ir-estudiar'); await p.waitForSelector('#inicio:visible'); ok(!(await p.isVisible('#ir-prueba')) && await plan(p) === antes, 'tras entregar, el día sigue igual'); await foto(p, 'n-inicio');
-  { const [, a, t] = await progreso(p); ok(/Todavía no hay respuestas/.test(a) && /^0 de 110/.test(t), 'el progreso no la cuenta: ' + a + t.slice(0, 60)); }
+  { const [, a, t] = await progreso(p); ok(/Todavía no hay respuestas/.test(a) && t.startsWith(`0 de ${total} `), 'el progreso no la cuenta: ' + a + t.slice(0, 60)); }
   }
   if (TODO) { await p.evaluate(async () => { for (const d of [3, 2]) await Envio.guardar('respuesta', { pregunta: 'semilla', modo: 'opciones', acierto: true, seguro: true, enunciado: 'x' + d, hora: new Date(Date.now() - d * 864e5).toISOString() }); }); await p.reload(); await p.waitForSelector('#empezar:visible'); }
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible');
@@ -245,7 +249,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await p.waitForTimeout(100); ok(lecciones.length === 7 && lecciones.filter(l => TOD.find(c => c.id === l).formula).length === 3 && orden.length > 13, 'primer día: 7 fichas, 3 de ellas fórmulas, y las enseñadas vuelven al final');
   ok(/terminado/.test(await p.textContent('#saludo')) && /\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
   await p.tap('#empezar'); await p.waitForSelector('#resumen:visible'); await foto(p, '8-resumen'); ok(/7 temas nuevos/.test(await p.innerText('#resumen')) && /Mañana\n+\d+ repasos/.test(await p.innerText('#resumen')) && !/NaN|undefined/.test(await p.innerText('#resumen')), 'cómo ha ido el día: ' + (await p.innerText('#resumen')).replace(/\n+/g, ' ')); await p.tap('#resumen-volver');
-  { const [, a, t] = await progreso(p); ok(/Todavía no hay/.test(a) && /^7 de 110/.test(t), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
+  { const [, a, t] = await progreso(p); ok(/Todavía no hay/.test(a) && t.startsWith(`7 de ${total} `), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
   ok(r.length === 7 && r.every(e => e.ayuda) && r[0].acierto === false, 'respuestas registradas');
   for (const dias of [1, 2]) {

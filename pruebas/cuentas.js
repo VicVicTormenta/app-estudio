@@ -37,7 +37,7 @@ Object.assign(banco, { conceptos: lista, mapas: [], recorridos: [], categorias: 
       for (const [i, f] of fs.entries()) { if (i) await p.tap('#otro-paso'); await escribe(f.replace(/^M = /, '')); }
       if (t.id === 'impedancia-serie-ex#0') await foto('c-pasos');
       await tecla('Listo');
-      if (letras) { ok(await p.isVisible('#paso-datos'), 'pide los datos'); const v = await p.locator('#datos input').evaluateAll(l => l.map(x => x.name)); for (const x of v) if (letras.d[x]) await p.fill(`#datos [name=${x}]`, letras.d[x]); await foto('c-datos' + fs.length); await p.tap('text=Calcular'); }
+      if (letras) { ok(await p.isVisible('#paso-datos'), 'pide los datos'); const v = await p.locator('#datos input').evaluateAll(l => l.map(x => x.name)); for (const x of v) if (letras.d[x]) await p.fill(`#datos [name=${x}]`, letras.d[x]); await foto('c-datos' + fs.length); await p.tap('button:text-is("Calcular"):visible'); }
       if (!await p.isVisible('#paso-resultado')) { ok(false, t.id + ' no calcula: ' + await p.textContent('#aviso') + await p.textContent('#aviso-datos')); await foto('c-fallo'); return process.exit(1); }
     }
     await p.tap('#seguro'); const v = await p.textContent('#veredicto'); ok(v === 'Correcto', `${t.id}: ${v} ${await p.textContent('#resultado')}`);
