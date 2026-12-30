@@ -5,7 +5,7 @@
   const crea = (t, clase, ...h) => { const e = document.createElement(t); if (clase) e.className = clase; e.append(...h); return e; };
   const boton = (clase, f, ...h) => { const b = crea('button', clase, ...h); b.type = 'button'; b.addEventListener('click', f); return b; };
   const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const nombre = v => v.length === 2 ? [v[0], crea('sub', '', v[1])] : [v];
+  const nombre = v => v.length === 2 && v[0] !== 'Δ' ? [v[0], crea('sub', '', v[1])] : [v];
 
   // Dibuja la fórmula. Cada letra y cada número es un botón; `hoja` lo crea.
   function pintar(n, hoja) {

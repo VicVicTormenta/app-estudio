@@ -193,6 +193,7 @@
         case 'var':
           if (x.v === 'cosφ') return e('mrow', e('mi', 'cos'), e('mi', 'φ'));
           if (x.v === 'senφ') return e('mrow', e('mi', 'sen'), e('mi', 'φ'));
+          if (x.v[0] === 'Δ') return e('mi', x.v);
           return x.v.length === 2 ? e('msub', e('mi', x.v[0]), e('mi', x.v[1])) : e('mi', x.v);
         case 'par': return e('mrow', e('mo', '('), d(x.a), e('mo', ')'));
         case 'neg': return e('mrow', e('mo', '−'), d(x.a));

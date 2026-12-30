@@ -24,7 +24,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .teclado button:active{background:var(--linea)}
 .teclado .v{background:light-dark(#cfe2f8,#1d416b);font-weight:650}
 .teclado .listo,.fuerte{background:var(--azul)!important;color:#fff!important}
-.teclado .h2{grid-column:span 40}.teclado .otras.h2{font-size:12px}.teclado .listo{grid-column:span 360}.teclado .borra{grid-column:span 90}.teclado .otras{font-size:14px;letter-spacing:-.3px}.teclado[data-hoja='1'] .h2,.teclado[data-hoja='2'] .h1{display:none}.teclado .listo{font-size:16px}.teclado .largo{font-size:12.5px;letter-spacing:-.3px}
+.teclado .h2{grid-column:span 40}.teclado .h3{grid-column:span 36;font-size:17px}.teclado .otras.h2{font-size:12px}.teclado .listo{grid-column:span 360}.teclado .borra{grid-column:span 90}.teclado .otras{font-size:14px;letter-spacing:-.3px}.teclado[data-hoja='1'] :is(.h2,.h3),.teclado[data-hoja='2'] :is(.h1,.h3),.teclado[data-hoja='3'] :is(.h1,.h2){display:none}.teclado .listo{font-size:16px}.teclado .largo{font-size:12.5px;letter-spacing:-.3px}
 .fuerte,.suave{min-height:52px;border:0;border-radius:15px;font:600 17px var(--letra);padding:0 18px;width:100%}
 .suave{background:var(--tecla);color:var(--ink)}
 .fila{display:flex;gap:10px}
@@ -113,6 +113,7 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #borrador{width:100%;max-width:560px;height:100dvh;max-height:none;margin:0 auto;padding:8px 14px 10px;border:0;background:var(--bg);color:var(--ink)}
 #borrador[open]{display:flex;flex-direction:column;gap:8px}#borrador>.fila{justify-content:space-between;align-items:center;flex:none}#borrador p{margin:0}
 #b-arriba{flex:1;min-height:60px;overflow-y:auto;border-bottom:1px solid var(--linea)}#b-figura svg{max-height:170px}#b-enunciado{font-size:16px}
+@media(max-height:680px) and (min-width:760px){#borrador{max-width:1040px}#borrador[open]{display:grid;grid-template:auto minmax(0,1fr)/1fr 1fr;column-gap:22px}#borrador>.fila{grid-column:1/-1}#b-arriba{border:0}#b-escribir,#b-datos{overflow-y:auto}}
 #b-lineas div{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--linea);padding:4px 0}#b-lineas math{font-size:19px;overflow-x:auto}#b-lineas button{flex:none;min-height:40px;border:0;border-radius:9px;background:var(--tecla);color:var(--ink);font:650 17px var(--letra);padding:0 12px}
 #b-escribir,#b-datos{display:flex;flex-direction:column;gap:6px;flex:none}#b-campos{max-height:40dvh;overflow-y:auto}#b-campos label{grid-template-columns:3em 1fr}#b-aviso{font-size:15px}
 #conexion{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px;font-size:15px}#conexion .enlace{flex:none}#conexion.mal{border:2px solid var(--mal);border-radius:10px;padding:10px 12px;font-weight:600}

@@ -20,7 +20,7 @@
       // Aciertos seguidos en días distintos y con enunciados distintos.
       if (duda) s.aciertos.pop();
       else if (!bien) s.aciertos = [];
-      else if (!s.aciertos.some(a => a.dia === dia(e.hora))) s.aciertos.push({ dia: dia(e.hora), enunciado: e.enunciado, variante: e.variante });
+      else if (!s.aciertos.some(a => a.dia === dia(e.hora))) s.aciertos.push({ dia: dia(e.hora), enunciado: e.mismo ? 'v' + e.variante : e.enunciado, variante: e.variante });
       s.sabida = s.aciertos.length >= DIAS_PARA_SABERLA && new Set(s.aciertos.map(a => a.enunciado)).size >= DIAS_PARA_SABERLA;
       s.ultima = e.hora; s.n++; s.variante = e.variante; s.bien = bien;
       m.set(e.pregunta, s);

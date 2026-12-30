@@ -4,7 +4,7 @@ const A = path.join(__dirname, '..'), CAP = process.argv[3], banco = JSON.parse(
 const M = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' };
 const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCode = 1; };
 // Cada cuenta, como una pregunta aparte que ya toca repasar.
-const lista = banco.conceptos.flatMap(c => c.variantes.filter(v => v.cuenta).map((v, i) => ({ ...c, id: `${c.id}#${i}`, variantes: [v] })));
+const lista = banco.conceptos.flatMap(c => c.variantes.filter(v => v.cuenta).map((v, i) => ({ ...c, id: `${c.id}#${i}`, variantes: [{ ...v, otros: undefined }] })));
 Object.assign(banco, { conceptos: lista, mapas: [], recorridos: [], categorias: [], repasosPorDia: 200, nuevasPorDia: 0, examenPorDia: 0 });
 (async () => {
   const s = http.createServer((q, z) => { const f = q.url.split('?')[0]; try { const b = fs.readFileSync(A + (f === '/' ? '/index.html' : f)); z.setHeader('content-type', M[f === '/' ? 'html' : f.split('.').pop()]); z.end(b); } catch { z.statusCode = 404; z.end(); } });
@@ -14,7 +14,7 @@ Object.assign(banco, { conceptos: lista, mapas: [], recorridos: [], categorias: 
   await p.goto('http://localhost:8146/'); await p.evaluate(x => Envio.ponerAjuste('banco', x), banco);
   await p.evaluate(async ids => { for (const id of ids) await Envio.guardar('respuesta', { pregunta: id, rev: 1, modo: 'opciones', variante: 0, enunciado: 'v', acierto: false, seguro: false, libre: false, repeticion: false, hora: new Date(Date.now() - 5 * 864e5).toISOString() }); }, lista.map(c => c.id));
   await p.reload(); await p.waitForSelector('#camino:visible');
-  const tecla = async x => { const b = p.locator('#teclado button').filter({ hasText: new RegExp('^' + (x === '²' ? 'x²' : x.replace(/[()+]/g, '\\$&')) + '$') }); if (!await b.isVisible()) await p.locator('#teclado .otras:visible').tap(); await b.tap(); };
+  const tecla = async x => { const b = p.locator('#teclado button').filter({ hasText: new RegExp('^' + (x === '²' ? 'x²' : x.replace(/[()+]/g, '\\$&')) + '$') }); for (let i = 0; i < 2 && !await b.isVisible(); i++) await p.locator('#teclado .otras:visible').tap(); await b.tap(); };
   const escribe = async f => { for (const x of f.split(' ').flatMap(t => /^[\d,]+$/.test(t) ? [...t] : [t])) await tecla(x); };
   const foto = async n => { ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'cabe ' + n); if (CAP) await p.screenshot({ path: `${CAP}/${n}.png`, fullPage: true }); };
   const ultima = () => p.evaluate(async () => (await Envio.eventos()).filter(e => e.tipo === 'respuesta').sort((a, b) => a.hora < b.hora ? -1 : 1).at(-1));

@@ -9,14 +9,14 @@ for (const c of banco.conceptos) {
   if (process.argv[3]) for (let i = 0; i < 3; i++) { const q = P.crear(c, { anterior: (i + 1) % 3 }); console.log('·', q.enunciado, '|', q.opciones.map(o => (o.ok ? '*' : '') + o.t).join(' / ')); }
   for (let i = 0; i < 400; i++) {
     const q = P.crear(c, {}), t = q.opciones.map(o => o.t);
-    if (!q.escribe) ok(t.length === Math.min(3, 1 + (c.errores || c.generador ? 2 : (c.variantes[q.variante].falsas || c.falsas).length)) && t.length >= 2 && new Set(t).size === t.length && q.opciones.filter(o => o.ok).length === 1, c.id + ' opciones ' + t);
+    if (!q.escribe) ok(t.length === Math.min(3, 1 + (c.errores || c.generador ? 2 : (q.v.falsas || c.falsas).length)) && t.length >= 2 && new Set(t).size === t.length && q.opciones.filter(o => o.ok).length === 1, c.id + ' opciones ' + t);
     ok(!/[{}]|NaN|undefined/.test(q.enunciado + t + P.rellena(JSON.stringify([c.explicacion.texto, c.explicacion.piezas, c.explicacion.dibujo, c.explicacion.tabla?.filas, c.figura]).replace(/[{}](?=")/g, m => m), q.m).replace(/^.*$/s, s => s.replace(/"marca"|"filas"/g, ''))), c.id + ' plantilla: ' + q.enunciado);
     if (q.escribe) {
       const m = q.escribe.modo, r = m === 'bandas' ? q.bandas : q.correcta;
       ok(P.corrige(q, r), c.id + ' no acepta la correcta ' + q.correcta);
       for (const v of q.escribe.vale || []) ok(P.corrige(q, v), c.id + ' no acepta ' + v);
       if (m === 'numero') ok(P.corrige(q, String(q.escribe.valor).replace('.', ',')), c.id + ' número pelado');
-      for (const f of c.generador ? m === 'bandas' || m === 'bin' ? [] : q.gen.falsas : c.variantes[q.variante].falsas) { ok(!P.corrige(q, f.t), c.id + ' acepta la falsa ' + f.t + ' en ' + q.enunciado); ok(P.falloEscrito(q, f.t).porque === f.porque || c.generador, c.id + ' porqué de ' + f.t); }
+      for (const f of c.generador ? m === 'bandas' || m === 'bin' ? [] : q.gen.falsas : q.v.falsas) { ok(!P.corrige(q, f.t), c.id + ' acepta la falsa ' + f.t + ' en ' + q.enunciado); ok(P.falloEscrito(q, f.t).porque === f.porque || c.generador, c.id + ' porqué de ' + f.t); }
       if (!c.generador) { const y = P.crear(c, { test: true }); ok(!y.escribe && y.opciones.length >= 2, c.id + ' test al saberla: ' + y.enunciado); }
       if (c.id === 'codigo-colores' && m === 'bandas') ok(!P.corrige(q, [q.bandas[1] + 1, q.bandas[0], q.bandas[2]]), 'bandas mal');
     }
@@ -77,9 +77,9 @@ for (const r of banco.recorridos || []) if (r.encargo) for (const p of r.pasos) 
 { const t = (banco.categorias || []).flatMap(c => c.unidades.flatMap(u => u.temas)), deTema = banco.conceptos.filter(c => !c.tras).map(c => c.id); ok(new Set(t).size === t.length && t.length === deTema.length && deTema.every(id => t.includes(id)), 'cada tema, en una unidad'); ok(banco.categorias.reduce((a, c) => a + c.total, 0) === 510, 'las categorías suman 510'); }
 for (const c of banco.conceptos) ok(c.nombre, c.id + ' sin nombre');
 for (const m of banco.mapas || []) { ok(banco.conceptos.some(c => c.id === m.tema && !c.tras), m.id + ' sin tema'); for (const d of m.datos) ok(banco.conceptos.some(c => c.id === d.pregunta), m.id + ' dato'); }
-for (const m of banco.mapas || []) { for (const id of m.partes) ok(banco.recorridos.some(r => r.id === id), 'parte ' + id); for (const id of m.final) { const c = banco.conceptos.find(c => c.id === id); ok(c && c.final && pasosDe.some(p => p.pregunta === c.base) && c.variantes.length === 2 && c.variantes.every(v => v.falsas.length === 2 && v.falsas.every(f => f.porque)), id + ' final completa'); } }
+for (const m of banco.mapas || []) { for (const id of m.partes) ok(banco.recorridos.some(r => r.id === id), 'parte ' + id); for (const id of m.final) { const c = banco.conceptos.find(c => c.id === id); ok(c && c.final && pasosDe.some(p => p.pregunta === c.base) && c.variantes.length >= 2 && c.variantes.every(v => v.falsas.length === 2 && v.falsas.every(f => f.porque)), id + ' final completa'); } }
 const deEx = banco.conceptos.filter(c => c.tras && !c.recorrido), esEx = c => !!c.tras && !c.recorrido;
-for (const c of deEx) { ok(banco.conceptos.some(b => b.id === c.tras && !b.tras), c.id + ' sin tema'); ok(c.variantes.length === 2 && c.variantes.every(v => v.explica && !v.escribe && v.falsas.length === 2) && c.fuente.length, c.id + ' completa'); }
+for (const c of deEx) { ok(banco.conceptos.some(b => b.id === c.tras && !b.tras), c.id + ' sin tema'); ok(c.variantes.length >= 2 && c.variantes.every(v => v.explica && !v.escribe && v.falsas.length === 2) && c.fuente.length, c.id + ' completa'); }
 ok(!Repaso.sesion(banco, [], new Date(t0), 15).vivos.some(esEx), 'nivel examen cerrado al empezar');
 const b0 = deEx.slice(0, 5).map(c => c.tras), dos = (n, x) => b0.slice(0, n).flatMap(p => [ev(0, { pregunta: p }), ev(3, { pregunta: p, ...x })]), en = d => new Date(t0 + d * D);
 const y1 = Repaso.sesion(banco, dos(1), en(4), 15); ok(y1.vivos.filter(esEx).length === 1 && y1.cola.filter(esEx)[0]?.tras === b0[0], 'se abre tras dos días seguros');
@@ -128,13 +128,18 @@ if (x) {
 
 // Cuentas sueltas: la cuenta con números da el resultado, la app la acepta y ninguna respuesta falsa vale.
 let nc = 0;
-for (const c of banco.conceptos) c.variantes.forEach((v, i) => {
-  const k = v.cuenta; if (!k) return; nc++;
+for (const c of banco.conceptos) c.variantes.forEach((w, j) => [w, ...(w.otros || [])].forEach((v, n0) => {
+  const k = v.cuenta, i = j + '.' + n0; if (!k) return; nc++;
+  ok(new Set([v.correcta, ...v.falsas.map(f => f.t)]).size === v.falsas.length + 1, c.id + ' ' + i + ' opciones repetidas');
+  ok(!/NaN|undefined|Infinity|\d,\d{6,}/.test(JSON.stringify([v.enunciado, v.correcta, v.falsas, v.explica])), c.id + ' ' + i + ' texto: ' + JSON.stringify(v).slice(0, 400));
+  for (const f of v.falsas) { const x = P.numero((f.t.match(/^[−-]?[\d,.]+/) || [''])[0]); ok(!P.cuentaBien({ ...k, escalas: [1] }, x) || !/^[−-]?[\d]/.test(v.correcta) || f.t.replace(/^[\d,.−-]+/, '') !== v.correcta.replace(/^[\d,.−-]+/, ''), c.id + ' ' + i + ' falsa que vale: ' + f.t); }
+  if (v.escribe) ok(P.corrige({ c, escribe: v.escribe, correcta: v.correcta }, v.correcta), c.id + ' ' + i + ' no acepta su respuesta escrita');
   const lee = f => F.comoEcuacion(F.leer(F.partir(f))), r = F.resolverSistema(k.cuenta.map(lee), k.incognita, {}), q = { ...k, falsas: v.falsas || [] };
   ok(!c.formula && P.cuentaBien(q, r), c.id + ' ' + i + ' cuenta: ' + r); k.formulas.forEach(lee);
-  const n = P.numero((String(v.correcta).match(/[\d.,]*\d/) || [''])[0]);
+  const n = P.numero((String(v.correcta).match(/[−-]?[\d.,]*\d/) || [''])[0]);
   ok([1, 1e3, 1e-3, 1e6, 1e-6].some(e => Math.abs(k.valor * e / n - 1) < 0.03), c.id + ' ' + i + ' no coincide con ' + v.correcta);
   ok(P.falloCuenta(q, k.valor * 1.37).tipo && P.falloCuenta(q, k.valor * 1e4).tipo === 'unidades', c.id + ' fallo');
-});
+}));
 ok(nc >= 50, 'cuentas sueltas: ' + nc); console.log('cuentas sueltas:', nc);
+ok(new Set(banco.conceptos.flatMap(c => c.variantes.flatMap(v => (v.otros || []).map(o => o.enunciado)))).size === banco.conceptos.flatMap(c => c.variantes.flatMap(v => v.otros || [])).length, 'juegos de datos repetidos');
 console.log(mal ? mal + ' fallos' : 'todo bien'); process.exit(mal ? 1 : 0);

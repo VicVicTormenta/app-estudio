@@ -42,13 +42,14 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   // El espacio fijo entre número y unidad se compara como uno normal.
   const llana = p => { for (const m of ['textContent', 'innerText']) { const f = p[m].bind(p); p[m] = async (...a) => (await f(...a))?.replace(/\u00a0/g, ' '); } return p; };
   // Una tecla: si es una letra de la otra hoja, cambia de hoja.
-  const tecla = async (p, donde, x) => { const b = p.locator(`${donde} button`).filter({ hasText: new RegExp('^' + (x === '²' ? 'x²' : x.replace(/[()+]/g, '\\$&')) + '$') }); if (!await b.isVisible()) await p.locator(`${donde} .otras:visible`).tap(); await b.tap(); };
+  const tecla = async (p, donde, x) => { const b = p.locator(`${donde} button`).filter({ hasText: new RegExp('^' + (x === '²' ? 'x²' : x.replace(/[()+]/g, '\\$&')) + '$') }); for (let i = 0; i < 2 && !await b.isVisible(); i++) await p.locator(`${donde} .otras:visible`).tap(); await b.tap(); };
   const terminado = async p => /terminado/.test(await p.textContent('#saludo'));
   const progreso = async p => { await p.tap('#ir-progreso'); await p.waitForTimeout(120); const t = []; for (const b of await p.locator('.pestanas button').all()) { await b.tap(); t.push(await p.innerText('#graficos .vista')); await foto(p, '9-progreso-' + t.length); ok(!/NaN|undefined/.test(t.at(-1)) && await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'progreso ' + t.length); } await p.tap('#ir-temario'); await p.waitForSelector('.categoria'); await p.waitForTimeout(150); t.push(await p.innerText('#temario-lista')); await p.tap('#ir-estudiar'); return t; };
+  const todas = c => c.variantes.flatMap(v => [v, ...(v.otros || [])]); // con todos sus juegos de datos
   const eventos = p => p.evaluate(() => Envio.eventos());
   const pend = async p => (await eventos(p)).filter(e => !e.enviado).length;
   const escribe = async (p, f) => { for (const x of f.split(' ').flatMap(t => /^\d+$/.test(t) ? [...t] : [t])) await tecla(p, '#teclado', x); };
-  const concepto = async p => { const e = await p.textContent('#enunciado'); return banco.conceptos.find(c => c.variantes.some(v => new RegExp('^' + v.enunciado.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{[^}]+\}/g, '.+?') + '$').test(e))); };
+  const concepto = async p => { const e = await p.textContent('#enunciado'); return banco.conceptos.find(c => todas(c).some(v => new RegExp('^' + v.enunciado.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{[^}]+\}/g, '.+?') + '$').test(e))); };
   // Borrador: calcula sin letras, con letras, despejando y con el teclado físico, y no juzga nada.
   let probado = false;
   const borrador = async (p, boton, nombre) => {
@@ -76,7 +77,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     if (sufijo) await foto(p, sufijo + '-1-enunciado');
     const leccion = await p.isVisible('#paso-leccion');
     if (leccion) { lecciones.push(c.id); await foto(p, 'l-' + c.id); ok(!(await p.isVisible('#enunciado')) && !/[{}]|undefined|NaN/.test(await p.innerText('#leccion')), 'lección: ' + c.id); await p.tap('#tapar'); if (c.formula) ok((await p.locator('#lienzo button').count()) === 0, 'lienzo vacío tras la lección'); }
-    else if (c.tras) { if (await p.isVisible('#paso-eleccion')) { ok(c.variantes.some(v => v.cuenta) && !(await p.isVisible('#no-la-se')), 'de cálculo, deja elegir fórmula: ' + c.id); await p.tap('#con-opciones'); } ok(await p.isVisible('#paso-opciones') && await p.isVisible('#abrir-borrador') && await p.textContent('#pista') === 'Nivel examen', 'nivel examen directo: ' + c.id); if (!probado) { probado = true; await borrador(p, '#abrir-borrador', 'b-repaso'); } }
+    else if (c.tras) { if (await p.isVisible('#paso-eleccion')) { ok(todas(c).some(v => v.cuenta) && !(await p.isVisible('#no-la-se')), 'de cálculo, deja elegir fórmula: ' + c.id); await p.tap('#con-opciones'); } ok(await p.isVisible('#paso-opciones') && await p.isVisible('#abrir-borrador') && await p.textContent('#pista') === 'Nivel examen', 'nivel examen directo: ' + c.id); if (!probado) { probado = true; await borrador(p, '#abrir-borrador', 'b-repaso'); } }
     else if (await p.isVisible('#paso-eleccion')) await p.tap(c.formula ? '#con-formula' : '#con-opciones');
     else ok(!c.formula && await p.isVisible('#paso-opciones'), 'el enunciado ya nombra las respuestas: ' + c.id);
     if (leccion && !c.formula && await p.isVisible('#paso-eleccion')) await p.tap('#con-opciones');
@@ -115,7 +116,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
         if (!v) continue;
         const lista = v.valores || [...new Set(c.casos.map(x => x[k]))];
         // Reconstruye el dato a partir del enunciado.
-        const val = c.variantes.map(x => { const ks = []; const re = new RegExp('^' + x.enunciado.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{([^}]+)\}/g, (_, a) => { ks.push(a); return '(.+?)'; }) + '$'); const m = e.match(re); return m && m[ks.indexOf(k) + 1]; }).find(Boolean);
+        const val = todas(c).map(x => { const ks = []; const re = new RegExp('^' + x.enunciado.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{([^}]+)\}/g, (_, a) => { ks.push(a); return '(.+?)'; }) + '$'); const m = e.match(re); return m && m[ks.indexOf(k) + 1]; }).find(Boolean);
         ok(lista.some(x => x.toLocaleString('es-ES', { maximumFractionDigits: 4 }) === val), 'dato leído ' + k + '=' + val);
         await i.fill(String(parseFloat(val.replace(',', '.')) * (v.factor || 1)).replace('.', ','));
       }
@@ -139,16 +140,16 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
         const bin = e.match(/[01]{4} [01]{4}/), dec = e.match(/ decimal (\d+)/), hex = e.match(/hexadecimal ([0-9A-F]{2})\./);
         await p.fill('#hueco input', bin ? parseInt(bin[0].replace(' ', ''), 2).toString(16) : dec ? (+dec[1]).toString(16) : parseInt(hex[1], 16).toString(2)); await foto(p, 'e-hex');
       } else {
-        const v = c.variantes.find(v => v.enunciado === e);
+        const v = todas(c).find(v => v.enunciado === e);
         await p.fill('#hueco input', modo === 'mal' ? v.falsas[0].t : String(v.escribe.valor ?? v.correcta).replace('.', ',')); if (c.id === 'conductividad-cobre') await foto(p, 'e-numero');
       }
       ok(await p.evaluate(() => document.documentElement.scrollHeight <= 720), 'escribir cabe: ' + c.id);
     } else {
       const bs = await p.locator('#opciones button').all();
-      { const e = await p.textContent('#enunciado'), w = c.variantes.find(v => v.enunciado === e); ok(bs.length === (w?.falsas ? Math.min(3, 1 + w.falsas.length) : 3), 'opciones: ' + c.id); }
+      { const e = await p.textContent('#enunciado'), w = todas(c).find(v => v.enunciado === e); ok(bs.length === (w?.falsas ? Math.min(3, 1 + w.falsas.length) : 3), 'opciones: ' + c.id); }
       const textos = await Promise.all(bs.map(b => b.textContent()));
       let i;
-      if (c.generador) i = null; else { const e = await p.textContent('#enunciado'); i = textos.indexOf(c.variantes.find(v => v.enunciado === e)?.correcta || c.correcta); }
+      if (c.generador) i = null; else { const e = await p.textContent('#enunciado'); i = textos.indexOf(todas(c).find(v => v.enunciado === e)?.correcta || c.correcta); }
       if (!c.generador && modo === 'mal') i = (i + 1) % bs.length;
       await bs[i ?? 0].tap();
       if (sufijo) await foto(p, sufijo + '-3-opciones');

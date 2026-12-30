@@ -39,10 +39,16 @@
     }
   };
 
-  function crear(c, { anterior, evitar, test } = {}) {
+  // De varias tiradas se queda con la que hace más tiempo que no sale: `vistos` son los enunciados anteriores, del más antiguo al último.
+  function crear(c, t = {}) {
+    const vistos = t.vistos || []; let mejor, cuando = Infinity;
+    for (let i = 0; i < 12 && cuando >= 0; i++) { const q = tirada(c, t), k = vistos.lastIndexOf(q.enunciado); if (k < cuando) { mejor = q; cuando = k; } }
+    return mejor;
+  }
+  function tirada(c, { anterior, evitar, test }) {
     const todas = c.variantes.map((_, i) => i), otras = todas.filter(i => i !== anterior), nuevas = otras.filter(i => !(evitar || []).includes(i));
-    const variante = elige(nuevas.length ? nuevas : otras.length ? otras : todas), v = c.variantes[variante];
-    const q = { c, variante, datos: {}, mostrados: {}, m: {}, conFormula: !!c.formula && !test };
+    const variante = elige(nuevas.length ? nuevas : otras.length ? otras : todas), base = c.variantes[variante], v = base.otros ? elige([base, ...base.otros]) : base;
+    const q = { c, v, variante, datos: {}, mostrados: {}, m: {}, conFormula: !!c.formula && !test };
 
     if (c.vars) {
       const caso = c.casos ? elige(c.casos) : {};
@@ -128,7 +134,7 @@
     return [q.correcta, ...(e.vale || [])].some(v => parecida(llano(r), llano(v)));
   }
   function falloEscrito(q, r) {
-    const v = q.c.variantes[q.variante], e = q.escribe;
+    const v = q.v || q.c.variantes[q.variante], e = q.escribe;
     const lista = v.modo && q.gen ? q.gen.falsas : v.falsas || [];
     const igual = t => e.modo === 'numero' ? numero(r.replace(/[^\d.,\-−–]/g, '')) === numero(t.replace(/[^\d.,\-−–]/g, '')) : e.modo === 'ohmios' ? enOhmios(r) === enOhmios(t) : e.modo !== 'bandas' && llano(r) === llano(t);
     const f = lista.find(x => igual(x.t));
