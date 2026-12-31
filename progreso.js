@@ -45,7 +45,7 @@
       parte('Minutos de repaso que vienen', ...columnas(vienen, { alto: 100, elegido: 1, detalle: d => `${largo(d.dia)}: ${cuantos(d.n, 'repaso', 'repasos')}, unos ${Math.round(d.partes[0][0])} minutos. Los temas nuevos añadirán más.` }))];
   }
   function aciertos({ s, ev, banco, mayor }) {
-    const hoy = new Date(), r = serias(ev), siete = r.filter(e => hoy - new Date(e.hora) < 7 * 864e5), n = cuentas(siete), seguras = siete.filter(e => e.seguro), malSeguro = seguras.filter(e => !e.acierto).length, fallos = {};
+    const hoy = new Date(), r = serias(ev), siete = Array.from({ length: 7 }, (_, i) => enDia(r, Z.mas(hoy, i - 6))).flat(), n = cuentas(siete), seguras = siete.filter(e => e.seguro), malSeguro = seguras.filter(e => !e.acierto).length, fallos = {};
     siete.forEach(e => { if (e.fallo) fallos[e.fallo] = (fallos[e.fallo] || 0) + 1; });
     if (!siete.length) return [p('Todavía no hay respuestas sin ayuda en los últimos 7 días.', 'nota')];
     const l = Array.from({ length: 7 }, (_, i) => { const dia = Z.mas(hoy, i - 6), c = cuentas(enDia(r, dia)); return { dia, c, partes: c.map((x, k) => [x, TIPOS[k][1]]) }; });

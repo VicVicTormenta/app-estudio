@@ -126,6 +126,16 @@ if (x) {
   ok(antes.nuevas === luego.nuevas && antes.repasos === luego.repasos && antes.est.size === luego.est.size && antes.porEnsenar.size === luego.porEnsenar.size, 'no toca el repaso');
 }
 
+// Respuestas buenas de Victor que se dieron por malas (31/12/2026).
+{
+  const di = (id, i, r) => { const c = banco.conceptos.find(c => c.id === id), v = c.variantes[i]; return P.corrige({ c, v, escribe: v.escribe, correcta: v.correcta }, r); };
+  ok(di('magnetotermico', 0, 'Termica (Bilamina)') && !di('magnetotermico', 0, 'Térmica (magnética)') && !di('magnetotermico', 0, 'magnética (térmica)'), 'paréntesis');
+  ok(di('unidades-magneticas', 0, 'Webber') && !di('unidades-magneticas', 0, 'tesla'), 'Webber');
+  ok(di('aparatos-medida', 2, 'Conexión a tierra') && di('aparatos-medida', 2, 'La conexión de la instalación con la tierra'), 'telurómetro');
+  const c = banco.conceptos.find(c => c.id === 'valor-maximo'), q = P.crear(c), e = s => [{ s, ec: F.leer(F.partir(s)) }];
+  ok(P.otrasLetras(q, e('Um = √ 2 × UL'), { UL: q.datos.U }) && !P.otrasLetras(q, e('Um = √ 2 × UL'), { UL: q.datos.U * 2 }) && !P.otrasLetras(q, e('Um = UL ÷ √ 2'), { UL: q.datos.U }), 'otra letra con su valor');
+}
+
 // Cuentas sueltas: la cuenta con números da el resultado, la app la acepta y ninguna respuesta falsa vale.
 let nc = 0;
 for (const c of banco.conceptos) c.variantes.forEach((w, j) => [w, ...(w.otros || [])].forEach((v, n0) => {

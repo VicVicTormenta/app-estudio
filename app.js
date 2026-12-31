@@ -473,12 +473,15 @@
   // ---- Datos y resultado ----
   function aDatos() {
     $('tu-formula').replaceChildren(...usadas().map(e => { const x = crea('span'); x.append(F.dibujar(e.ec)); return x; }));
-    $('vacios').hidden = usadas().length < 2;
+    $('vacios').hidden = !q.cuenta && usadas().length < 2; $('vacios').textContent = q.cuenta ? 'Deja vacía la letra que buscas.' : 'Deja vacío lo que el enunciado no dé.';
     const f = $('datos');
     f.replaceChildren();
     // Lo que ya sale de sus propias fórmulas no se pregunta.
     const inc = incognita(), sale = q.cuenta || conNumeros() ? F.propagar(ecs.map(e => e.ec), {})?.d || {} : {};
-    for (const v of new Set(usadas().flatMap(e => [...F.variables(e.ec)]))) if (v !== inc && !(v in sale)) {
+    // En una cuenta suelta él dice cuál es la letra que busca, dejándola vacía: la I puede ser la de línea o la de la bobina.
+    const letras = [...new Set(usadas().flatMap(e => [...F.variables(e.ec)]))].filter(v => v !== inc && !(v in sale));
+    if (q.cuenta && letras.length && !(inc in sale)) letras.push(inc);
+    for (const v of letras) {
       const l = crea('label', v), i = crea('input'), u = crea('span', q.c.vars?.[v]?.unidad === 'pares' ? '' : q.c.vars?.[v]?.unidad || UNIDAD[v] || '');
       i.name = v; i.inputMode = 'decimal'; i.autocomplete = 'off';
       if (puestos && v in puestos) i.value = P.cifras(puestos[v]);
@@ -493,16 +496,24 @@
   $('revisar').addEventListener('click', () => { revisiones++; aFormula(); });
   $('datos').addEventListener('submit', ev => {
     ev.preventDefault();
-    const v = {};
-    for (const i of $('datos').querySelectorAll('input')) {
-      if (usadas().length > 1 && !i.value.trim()) continue;
+    const v = {}, campos = [...$('datos').querySelectorAll('input')];
+    let busca = incognita();
+    if (q.cuenta) {
+      const vacias = campos.filter(i => !i.value.trim()).map(i => i.name);
+      if (!vacias.length) { $('aviso-datos').textContent = 'Deja vacía la letra que buscas'; return; }
+      if (!vacias.includes(busca) && campos.some(i => i.name === busca)) busca = vacias.at(-1);
+      const falta = vacias.find(x => x !== busca);
+      if (usadas().length < 2 && falta) { $('aviso-datos').textContent = 'Falta el valor de ' + falta; return; }
+    }
+    for (const i of campos) {
+      if ((usadas().length > 1 || i.name === busca) && !i.value.trim()) continue;
       v[i.name] = P.numero(i.value);
       if (Number.isNaN(v[i.name])) { $('aviso-datos').textContent = 'Falta el valor de ' + i.name; i.focus(); return; }
     }
-    calcular(v);
+    calcular(v, busca);
   });
-  function calcular(v) {
-    const inc = incognita(), us = usadas(), r = us.length > 1 ? F.resolverSistema(us.map(e => e.ec), inc, v) : F.resolver(us[0].ec, inc, v);
+  function calcular(v, inc = incognita()) {
+    const us = usadas(), r = us.length > 1 ? F.resolverSistema(us.map(e => e.ec), inc, v) : F.resolver(us[0].ec, inc, v);
     if (r === null && us.length > 1) { $('aviso-datos').textContent = `Con esto no se puede sacar ${inc}. Rellena algún dato más o añade otro paso.`; if ($('paso-datos').hidden) paso('datos'); return; }
     document.activeElement?.blur();
     puestos = v; resultado = r;
@@ -581,7 +592,7 @@
   async function responder(seguro) {
     if (!$('paso-final').hidden) return;
     const conFormula = !!ecs.length, escrita = !puestos && !!q.escribe;
-    const formulaBien = conFormula && conNumeros() && Math.abs(resultado / q.verdad - 1) < 0.01 ? true : conFormula && !q.cuenta ? P.formulaBien(q.c, usadas().map(e => e.ec)) : null;
+    const formulaBien = conFormula && conNumeros() && Math.abs(resultado / q.verdad - 1) < 0.01 ? true : conFormula && !q.cuenta ? P.formulaBien(q.c, usadas().map(e => e.ec)) || P.otrasLetras(q, usadas(), puestos) : null;
     let acierto;
     if (puestos && q.cuenta) {
       acierto = P.cuentaBien(q.cuenta, resultado);

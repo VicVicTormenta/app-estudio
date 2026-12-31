@@ -131,7 +131,10 @@
     if (e.modo === 'ohmios') return Math.abs(enOhmios(r) / q.gen.valor - 1) < 0.001;
     if (e.modo === 'hex' || e.modo === 'bin') return r.toUpperCase().replace(/^0X|[\s.]|H$/g, '').replace(/^0+/, '') === q.correcta.replace(/\s/g, '').replace(/^0+/, '');
     if (e.modo === 'numero') { const f = r.match(/^\s*-?[\d.,]+\s*\/\s*[\d.,]+/)?.[0]; if (f && Math.abs(numero(f) / e.valor - 1) < 0.01) return true; const x = numero(r.replace(/[^\d.,\-−–]/g, '')); return x >= (e.min ?? e.valor) - 1e-9 && x <= (e.max ?? e.valor) + 1e-9; }
-    return [q.correcta, ...(e.vale || [])].some(v => parecida(llano(r), llano(v)));
+    const vale = t => !!llano(t) && [q.correcta, ...(e.vale || [])].some(v => parecida(llano(t), llano(v)));
+    // «Térmica (bilámina)»: lo del paréntesis es una aclaración, y no puede ser una de las falsas.
+    const p = r.match(/^([^()]+)\(([^()]+)\)\s*$/), mala = t => (q.v?.falsas || []).some(f => llano(f.t) === llano(t));
+    return vale(r) || !!p && vale(p[1]) && !mala(p[2]);
   }
   function falloEscrito(q, r) {
     const v = q.v || q.c.variantes[q.variante], e = q.escribe;
@@ -143,6 +146,16 @@
     return { tipo: 'dato', porque: '' };
   }
 
+  // Una letra que no es la de la app vale si él mismo le ha puesto el valor de un dato: Um = √2 × UL, con UL = 230, es la misma fórmula.
+  function otrasLetras(q, ecs, puestos) {
+    const cambio = {};
+    for (const [v, x] of Object.entries(puestos || {})) if (!(v in q.c.vars)) {
+      const k = Object.keys(q.datos).filter(k => k !== q.c.incognita && !(k in puestos) && Math.abs(x / q.datos[k] - 1) < 0.001);
+      if (k.length !== 1 || Object.values(cambio).includes(k[0])) return false;
+      cambio[v] = k[0];
+    }
+    return !!Object.keys(cambio).length && formulaBien(q.c, ecs.map(e => F.comoEcuacion(F.leer(e.s.split(' ').map(t => cambio[t] || t)), q.c.incognita)));
+  }
   // Letras que se confunden en el teclado: se cambian solo si la puesta no pinta nada en esta pregunta y la parecida sí.
   const PARECIDAS = { s: ['S'], S: ['s'], p: ['ρ', 'P'], 'ρ': ['p'], P: ['p'], n: ['η'], 'η': ['n'] };
   const QUE_ES = { s: 'el deslizamiento', S: 'la sección o la potencia aparente', p: 'los pares de polos', P: 'la potencia', 'ρ': 'la resistividad', n: 'la velocidad', 'η': 'el rendimiento' };
@@ -191,5 +204,5 @@
     if (Math.abs(p - Math.round(p)) < 0.004) return { tipo: 'unidades', porque: 'La cuenta está bien planteada, pero algún dato no está en su unidad. Mira los mili, los kilo y los mega.' };
     return { tipo: 'formula', porque: `Tu cuenta da ${conUnidad(r)}. Compárala con la de abajo.` };
   }
-  g.Preguntas = { cuentaBien, falloCuenta, crear, formulaBien, corrige, falloEscrito, numero, COLORES, casi, fallo, rellena, cifras, num, conUnidad, mezcla, arreglaLetras };
+  g.Preguntas = { otrasLetras, cuentaBien, falloCuenta, crear, formulaBien, corrige, falloEscrito, numero, COLORES, casi, fallo, rellena, cifras, num, conUnidad, mezcla, arreglaLetras };
 })(globalThis);
