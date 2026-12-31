@@ -161,6 +161,8 @@
   function paso(p) {
     for (const x of PASOS) $('paso-' + x).hidden = x !== p;
     $('confianza').hidden = p !== 'resultado'; $('abrir-borrador').hidden = !['escribir', 'opciones'].includes(p) || !conBorrador();
+    // Puede cambiar de camino hasta que contesta.
+    $('sin-formula').hidden = !q?.cuenta; $('mejor-formula').hidden = !['escribir', 'opciones'].includes(p) || !q?.cuenta;
     window.scrollTo(0, 0);
   }
 
@@ -275,6 +277,9 @@
     $('pista').textContent = 'Esta sí se deduce. Escribe primero la fórmula.';
     teclas(); pintar(); paso('formula');
   });
+  const limpia = () => { ecs = []; unida = null; fichas = []; cursor = 0; puestos = null; resultado = null; elegida = null; avisoLetras = []; $('pista').textContent = ''; };
+  $('sin-formula').addEventListener('click', () => { limpia(); aResponder(); });
+  $('mejor-formula').addEventListener('click', () => { limpia(); teclas(); pintar(); paso('formula'); });
   const aResponder = () => q.escribe ? aEscribir() : aOpciones();
 
   // ---- Lienzo y teclado ----
@@ -625,7 +630,7 @@
     v.className = acierto ? 'bien' : 'mal';
     $('porque').hidden = acierto; $('explicacion').hidden = true; $('siguiente').hidden = !acierto; $('mala').hidden = false;
     $('siguiente').textContent = cola.length || ((!acierto || ayuda) && !q.repeticion) ? 'Siguiente' : 'Terminar';
-    $('paso-final').hidden = false; $('confianza').hidden = $('abrir-borrador').hidden = true; hojas.delete(q.c.id); $('revisar').hidden = $('creible').hidden = true;
+    $('paso-final').hidden = false; $('confianza').hidden = $('abrir-borrador').hidden = $('mejor-formula').hidden = true; hojas.delete(q.c.id); $('revisar').hidden = $('creible').hidden = true;
     if (acierto) explicar();
     v.focus({ preventScroll: true });
     if (!q.repeticion) {

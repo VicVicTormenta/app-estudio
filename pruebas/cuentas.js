@@ -28,8 +28,8 @@ Object.assign(banco, { conceptos: lista, mapas: [], recorridos: [], categorias: 
       await p.tap('#con-formula'); await foto('c-lienzo'); await tecla('XL'); await foto('c-letras'); await tecla('⌫'); await escribe('Z = 6 + 8 Listo'); await p.waitForSelector('#paso-resultado:visible'); await p.tap('#revisar'); ok(await p.locator('#lienzo button').count() === 5, 'al revisar, su fórmula sigue ahí'); await tecla('Listo'); await p.tap('#seguro');
       ok(await p.textContent('#veredicto') === 'No es correcto', 'suma directa, mal'); await p.tap('#ver'); ok(/36 \+ 64/.test(await p.textContent('#explicacion')), 'explica ese fallo'); await foto('c-mal'); const u = await ultima(); ok(!u.acierto && u.modo === 'formula' && u.formula === 'Z = 6 + 8' && u.fallo === 'formula', 'queda guardado'); await p.tap('#siguiente'); continue;
     }
-    if (n % 9 === 8) { // directamente, sin fórmula
-      await p.tap('#con-opciones'); const op = await p.isVisible('#paso-opciones');
+    if (n % 9 === 8) { // empieza con fórmula, cambia de idea y responde directamente
+      await p.tap('#con-formula'); await escribe('U = 1'); await p.tap('#sin-formula'); if (n % 2) { await p.tap('#mejor-formula'); ok(await p.locator('#lienzo button').count() === 0, 'lienzo limpio al volver'); await p.tap('#sin-formula'); } const op = await p.isVisible('#paso-opciones');
       if (op) await p.locator('#opciones button').filter({ hasText: t.variantes[0].correcta }).first().tap(); else await p.fill('#hueco input', String(t.variantes[0].escribe.valor).replace('.', ','));
     } else {
       await p.tap('#con-formula');
@@ -40,7 +40,7 @@ Object.assign(banco, { conceptos: lista, mapas: [], recorridos: [], categorias: 
       if (letras) { ok(await p.isVisible('#paso-datos'), 'pide los datos'); const v = await p.locator('#datos input').evaluateAll(l => l.map(x => x.name)); for (const x of v) if (letras.d[x]) await p.fill(`#datos [name=${x}]`, letras.d[x]); await foto('c-datos' + fs.length); await p.tap('button:text-is("Calcular"):visible'); }
       if (!await p.isVisible('#paso-resultado')) { ok(false, t.id + ' no calcula: ' + await p.textContent('#aviso') + await p.textContent('#aviso-datos')); await foto('c-fallo'); return process.exit(1); }
     }
-    await p.tap('#seguro'); const v = await p.textContent('#veredicto'); ok(v === 'Correcto', `${t.id}: ${v} ${await p.textContent('#resultado')}`);
+    await p.tap('#seguro'); if (n % 9 === 8) { const u = await ultima(); ok(!u.formula && u.modo !== 'formula' && !(await p.isVisible('#mejor-formula')), 'cuenta como respuesta directa: ' + u.modo); } const v = await p.textContent('#veredicto'); ok(v === 'Correcto', `${t.id}: ${v} ${await p.textContent('#resultado')}`);
     if (['impedancia-serie-ex#0', 'impedancia-que-es#0', 'deslizamiento#0'].includes(t.id)) await foto('c-bien-' + t.id.split('#')[0]);
     await p.tap('#siguiente'); await p.waitForTimeout(30);
   }
