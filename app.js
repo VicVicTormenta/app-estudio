@@ -35,7 +35,7 @@
   const META = () => (banco?.metaSemana || 600) * 60 / 7;
   const minutosDe = s => Math.max(1, Math.round(s / 60));
   // Lo que toca hoy, hasta llenar la meta: repasos, explicar, un tema por pasos, temas nuevos y, si sobra rato, práctica de lo que más falla.
-  const MINIMO_NUEVAS = 3, MINIMO_PRACTICA = 4 * 60, MAXIMO_PRACTICA = 30, FALLA = 0.2, HORAS_RATO = 2 * 36e5;
+  const MINIMO_NUEVAS = 3, MINIMO_PRACTICA = 4 * 60, MAXIMO_PRACTICA = 30, FALLA = 0.2, HORAS_RATO = 2 * 36e5, TOPE_RATO = 22;
   function sesionHoy(ev) {
     const ahora = new Date(), dias = Z.porDia(ev), cu = Z.costes(ev, ahora), escribir = Explica.deHoy(banco, ev, ahora), huecos = Explica.huecos(banco, ev, ahora);
     const partes = escribir.reduce((n, x) => n + (x.partes ? x.partes.length : 0), 0), segExplicar = partes * cu.parte + escribir.filter(x => !x.partes).length * cu.escrita + huecos.length * cu.hueco;
@@ -78,10 +78,10 @@
         nota: porPasos ? `${tituloDe(porPasos)}, por pasos${s.nuevas ? `, y ${cuantos(s.nuevas, 'tema', 'temas')}` : ''}` : s.nuevas ? cuantos(s.nuevas, 'tema', 'temas') : s.atasco ? 'Hoy no, para ponerte al día con los repasos' : 'Hechos' }];
     const practicadas = new Set(ev.filter(e => e.tipo === 'respuesta' && e.practica && Repaso.dia(e.hora) === Repaso.dia(ahora)).map(e => e.pregunta)).size;
     if (flojas.length || practicadas) etapas.push({ id: 'practica', titulo: 'Práctica de lo que más fallas', n: flojas.length, seg: flojas.length * cu.repaso, nota: flojas.length ? cuantos(flojas.length, 'pregunta', 'preguntas') : 'Hecha' });
-    // Se queda solo para el final: si acaba de estudiarlo, se le propone dejarlo para dentro de unas horas.
-    const falta = etapas.some(x => x.n), n2 = s.segundo.length, ultima = hoy.reduce((a, e) => e.hora > a ? e.hora : a, ''), hizo = ev.some(e => e.tipo === 'respuesta' && e.rato === 2 && Repaso.dia(e.hora) === Repaso.dia(ahora));
-    const reciente = !hizo && !falta && !!n2 && ahora - new Date(ultima) < HORAS_RATO;
-    etapas.push({ id: 'segundo', titulo: 'Segundo rato: lo nuevo y lo fallado', n: falta ? 0 : n2, luego: falta, seg: segSegundo, nota: falta ? 'Horas después, sin ver la ficha' : n2 ? cuantos(n2, 'pregunta', 'preguntas') : hizo ? 'Hecho' : 'Hoy no hay' });
+    // Se queda solo para el final: si casi todo lo acaba de estudiar, se le propone dejarlo para dentro de unas horas. Si la mayoría es de hace rato, va seguido.
+    const falta = etapas.some(x => x.n), n2 = s.segundo.length, frescas = s.segundo.filter(t => ahora - new Date(t.hora) < HORAS_RATO).length, hizo = ev.some(e => e.tipo === 'respuesta' && e.rato === 2 && Repaso.dia(e.hora) === Repaso.dia(ahora));
+    const reciente = !hizo && !falta && !!n2 && frescas * 2 > n2;
+    etapas.push({ id: 'segundo', titulo: 'Segundo rato: lo nuevo y lo fallado', n: falta ? 0 : n2, luego: falta, seg: segSegundo, nota: falta ? 'El último de hoy, unas horas después' : n2 ? cuantos(n2, 'pregunta', 'preguntas') : hizo ? 'Hecho' : 'Hoy no hay' });
     return { s, ev, dias, seg: cu.repaso, etapas, actual: etapas.find(x => x.n), total: etapas.reduce((n, x) => n + x.seg, 0), hoy, reciente };
   }
   const mapaDe = r => banco.mapas.find(m => m.partes.includes(r.id) || m.id === r.id);
@@ -98,7 +98,7 @@
     for (const x of ['fecha', 'tiempo-hoy', 'camino', 'empezar']) $(x).hidden = false;
     $('fecha').textContent = fecha(new Date()).replace(/^./, c => c.toUpperCase());
     $('saludo').textContent = p.actual ? `${hechas ? 'Te quedan' : 'Hoy,'} unos ${minutosDe(p.total)} min` : 'Hoy ya has terminado';
-    $('plan').textContent = p.reciente ? 'Queda el segundo rato, corto. Mejor dentro de unas horas, cuando te venga bien. Si hoy ya no vas a volver, hazlo ahora.' : p.actual ? (s.atasco ? 'Hoy no entra nada nuevo, para ponerte al día con los repasos.' : '') : s.proxima ? 'El próximo repaso es el ' + fecha(s.proxima) + '.' : '';
+    $('plan').textContent = p.actual?.id === 'segundo' ? `Lo principal de hoy está hecho. Queda lo último: ${cuantos(p.actual.n, 'pregunta', 'preguntas')} de lo nuevo y lo que has fallado hoy.${p.reciente ? ' Rinde más dentro de unas horas, pero si no vas a volver, hazlo ahora.' : ''}` : p.actual ? (s.atasco ? 'Hoy no entra nada nuevo, para ponerte al día con los repasos.' : '') : s.proxima ? 'El próximo repaso es el ' + fecha(s.proxima) + '.' : '';
     $('tiempo-hoy').replaceChildren(...Progreso.tiempoHoy(hoySeg(p.dias), META(), Z.semana(p.dias, new Date()).esta + reloj.sin, META() * 7));
     $('camino').replaceChildren(...[...p.etapas, { id: 'resumen', titulo: 'Cómo ha ido el día', n: 0, nota: 'Tiempo, aciertos y qué vuelve mañana' }].map((x, i) => {
       const actual = p.actual === x || !p.actual && x.id === 'resumen', hecho = !x.n && !x.luego && x.id !== 'resumen', li = crea('li', '', actual ? 'ahora' : hecho ? 'hecho' : ''), d = crea('div');
@@ -136,7 +136,7 @@
     if (cual === 'practica') sinContar = true;
     libre = sinContar; extra = seguir; etapa = cual; origen = null; sesionDesde = reloj.total; porEnsenar = s.porEnsenar;
     cola = (cual === 'practica' ? flojas.slice(0, TOPE) : cual === 'segundo' ? [] : libre ? P.mezcla(s.vivos.filter(c => !porEnsenar.has(c.id))).slice(0, TOPE) : seguir ? s.mas?.cola || [] : cual === 'repasos' ? s.cola.filter(c => s.est.has(c.id)) : cual === 'nuevas' ? s.cola.filter(c => !s.est.has(c.id)) : s.cola).map(c => turno(c, s));
-    if (cual === 'segundo') cola = P.mezcla(s.segundo).slice(0, TOPE);
+    if (cual === 'segundo') cola = P.mezcla(s.segundo).slice(0, TOPE_RATO); // de una vez, sin partirlo en dos
     arrancar(cual === 'segundo' ? s.segundo.length - cola.length : cual === 'repasos' ? s.repasos - cola.length : cual === 'nuevas' ? s.nuevas - cola.length : 0);
   }
   // Cómo sale un tema: si debe una pregunta fallada, esa misma o la contraria; si no, un enunciado distinto del último.
@@ -1314,7 +1314,7 @@
       ...(marcador.seguroMal ? [crea('p', `${marcador.seguroMal === 1 ? 'Una vez' : marcador.seguroMal + ' veces'} estabas seguro y era mal. Es lo más peligroso en el examen.`)] : []),
       ...(Object.keys(marcador.fallos).length ? [crea('p', 'Lo que has fallado: ' + mayor(marcador.fallos) + '.')] : []));
     $('comentario').open = false;
-    planListo = E.eventos().then(ev => { const { actual, reciente } = planDe(Repaso.corregidos(banco, ev)); luego = reciente && etapa !== 'segundo' && !extra && origen !== 'temario'; $('cierre-salir').textContent = luego ? 'Hacerlo ahora' : 'Dejarlo por ahora'; $('cierre-seguir').textContent = luego ? 'Dejar el segundo rato para luego' : origen === 'temario' ? 'Volver al temario' : libre && etapa !== 'practica' || extra ? 'Volver al inicio' : actual ? 'Seguir: ' + (actual.id === etapa ? 'quedan ' + actual.n : actual.titulo.toLowerCase()) : 'Ver cómo ha ido el día'; });
+    planListo = E.eventos().then(ev => { const { actual, reciente } = planDe(Repaso.corregidos(banco, ev)), ultimo = actual?.id === 'segundo' && etapa !== 'segundo' && !extra && origen !== 'temario'; luego = reciente && etapa !== 'segundo' && !extra && origen !== 'temario'; $('cierre-queda').hidden = !ultimo; $('cierre-queda').textContent = ultimo ? `Hoy solo queda el segundo rato: ${cuantos(actual.n, 'pregunta', 'preguntas')}, unos ${minutosDe(actual.seg)} min, con lo nuevo y lo que has fallado hoy.${luego ? ' Rinde más dentro de unas horas.' : ''} Con eso acabas el día.` : ''; $('cierre-salir').textContent = luego ? 'Hacerlo ahora' : 'Dejarlo por ahora'; $('cierre-seguir').textContent = luego ? 'Dejar el segundo rato para luego' : origen === 'temario' ? 'Volver al temario' : libre && etapa !== 'practica' || extra ? 'Volver al inicio' : actual ? 'Seguir: ' + (actual.id === etapa ? 'quedan ' + actual.n : actual.titulo.toLowerCase()) : 'Ver cómo ha ido el día'; });
     $('atasco').value = $('pega').value = '';
     if (!libre) sincronizar('fin de sesión');
   }
@@ -1510,7 +1510,7 @@
     const marca = p === 'estudiar' && origen === 'temario' ? 'temario' : p;
     for (const x of ['estudiar', 'temario', 'progreso']) { $(x).hidden = x !== p; if (x === marca) $('ir-' + x).setAttribute('aria-current', 'page'); else $('ir-' + x).removeAttribute('aria-current'); }
     window.scrollTo(0, 0);
-    if (p === 'progreso') estado();
+    if (p === 'progreso') { Progreso.alAbrir(); estado(); }
     if (p === 'temario') pintarTemario();
   }
   $('ir-temario').addEventListener('click', () => { categoria = null; ver('temario'); });

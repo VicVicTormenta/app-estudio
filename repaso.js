@@ -52,13 +52,15 @@
   // El segundo rato del día: lo nuevo y lo fallado hoy, hasta acertarlo sin la ficha.
   function segundoRato(eventos, conceptos, ahora) {
     const m = new Map(), porId = new Map(conceptos.map(c => [c.id, c])), antes = new Set();
-    for (const e of contestadas(eventos)) {
-      if (dia(e.hora) !== dia(ahora)) { antes.add(e.pregunta); continue; }
+    const l = contestadas(eventos); for (const e of l) if (dia(e.hora) !== dia(ahora)) antes.add(e.pregunta);
+    // Las repeticiones, después: con dos respuestas a la misma hora, el orden no puede dejar una pregunta pendiente para siempre.
+    for (const e of [...l.filter(e => !e.repeticion), ...l.filter(e => e.repeticion)]) {
+      if (dia(e.hora) !== dia(ahora)) continue;
       const k = e.reves ?? e.variante, reves = e.reves !== undefined, x = m.get(e.pregunta);
-      if (!e.repeticion) { if (!e.acierto || e.ayuda) m.set(e.pregunta, { variante: k, reves, mal: !e.acierto || antes.has(e.pregunta), n: 0 }); }
-      else if (x && (e.acierto && !e.ayuda && (!x.mal || k === x.variante) || ++x.n >= VECES)) m.delete(e.pregunta);
+      if (!e.repeticion) { if (!e.acierto || e.ayuda) m.set(e.pregunta, { variante: k, reves, mal: !e.acierto || antes.has(e.pregunta), n: 0, hora: e.hora }); }
+      else if (x && new Date(e.hora) >= new Date(x.hora) && (e.acierto && !e.ayuda && (!x.mal || k === x.variante) || ++x.n >= VECES)) m.delete(e.pregunta);
     }
-    return [...m].map(([id, x]) => ({ c: porId.get(id), variante: x.variante, reves: x.reves, repeticion: true })).filter(t => t.c?.variantes[t.variante]);
+    return [...m].map(([id, x]) => ({ c: porId.get(id), variante: x.variante, reves: x.reves, repeticion: true, hora: x.hora })).filter(t => t.c?.variantes[t.variante]);
   }
   // Respuestas dadas por malas por un fallo de la app, apuntadas en el banco. Los datos guardados no se tocan.
   function corregidos(banco, eventos) {

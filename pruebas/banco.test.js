@@ -75,6 +75,7 @@ for (const c of banco.conceptos) c.variantes.forEach((v, i) => {
   ok(!s([r(5, 0, { acierto: false, rev: 0 })], 6).fallos.length, 'si la pregunta cambió, no cuenta'); { const l = [r(0, 0), r(5, 1, { acierto: false, libre: true })], x = s(l, 6); ok(x.dato.variante === 1 && s([...l, r(6, 1, { libre: true })], 7).fallos.length === 1 && !Repaso.segundoRato(l, banco.conceptos, new Date(t0 + 5 * D)).length, 'un fallo en la práctica cuenta; un acierto, no'); }
   ok(s([r(0, 0, { ayuda: true })], 1).fallos.length === 0 && s([r(0, 0, { ayuda: true }), r(1, 1, { ayuda: true })], 2).fallos.length === 1, 'enseñarla la primera vez no es fallo; pedir la ficha después, sí');
   const seg = (l, d = 0) => Repaso.sesion(banco, l, new Date(t0 + d * D), 99).segundo;
+  { const g = [r(0, 1, { repeticion: true }), r(0, 1, { acierto: false })]; ok(seg(g).length === 0 && seg([...g].reverse()).length === 0, 'con la misma hora, acertada en la repetición no queda pendiente'); }
   ok(seg([r(0, 0, { ayuda: true })]).length === 1 && seg([r(0, 0, { ayuda: true }), r(0.01, 1, { repeticion: true })]).length === 0, 'lo nuevo va al segundo rato'); const f = [r(-3, 1), r(0, 0, { acierto: false })];
   ok(seg(f)[0].variante === 0 && seg([...f, r(0.01, 1, { repeticion: true })]).length === 1 && seg([...f, r(0.01, 0, { repeticion: true })]).length === 0 && !seg(f, 1).length, 'lo fallado, hasta acertar esa misma, y solo ese día'); }
 const TECLAS = 'P Q S U I R X Z E L C f n p s ρ η π cosφ senφ UL UF Um R1 R2 R3 R4 Rt N t'.split(' ');
