@@ -26,7 +26,7 @@ Object.assign(banco, { conceptos: lista, mapas: [], recorridos: [], categorias: 
     if (t.id === 'impedancia-que-es#0') await foto('c-eleccion');
     if (t.id === 'impedancia-triangulo#0') { // mal: ha sumado sin más
       await p.tap('#con-formula'); await foto('c-lienzo'); await tecla('XL'); await foto('c-letras'); await tecla('⌫'); await escribe('Z = 6 + 8 Listo'); await p.waitForSelector('#paso-resultado:visible'); await p.tap('#revisar'); ok(await p.locator('#lienzo button').count() === 5, 'al revisar, su fórmula sigue ahí'); await tecla('Listo'); await p.tap('#seguro');
-      ok(await p.textContent('#veredicto') === 'No es correcto', 'suma directa, mal'); await p.tap('#ver'); ok(/36 \+ 64/.test(await p.textContent('#explicacion')), 'explica ese fallo'); await foto('c-mal'); const u = await ultima(); ok(!u.acierto && u.modo === 'formula' && u.formula === 'Z = 6 + 8' && u.fallo === 'formula', 'queda guardado'); await p.tap('#siguiente'); continue;
+      ok(await p.textContent('#veredicto') === 'No es correcto', 'suma directa, mal'); ok(/36 \+ 64/.test(await p.textContent('#correccion')), 'explica ese fallo'); await foto('c-mal'); const u = await ultima(); ok(!u.acierto && u.modo === 'formula' && u.formula === 'Z = 6 + 8' && u.fallo === 'formula', 'queda guardado'); await p.tap('#siguiente'); continue;
     }
     if (n % 9 === 8) { // empieza con fórmula, cambia de idea y responde directamente
       await p.tap('#con-formula'); await escribe('U = 1'); await p.tap('#sin-formula'); if (n % 2) { await p.tap('#mejor-formula'); ok(await p.locator('#lienzo button').count() === 0, 'lienzo limpio al volver'); await p.tap('#sin-formula'); } const op = await p.isVisible('#paso-opciones');

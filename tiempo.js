@@ -25,19 +25,22 @@
   const enTexto = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
   // Lo que tarda él en cada actividad, en segundos, con lo de los últimos siete días.
   // Cada rato entre dos registros es de lo que se cierra al final de ese rato. Con pocos datos, pesa más el valor de partida.
-  const PARTIDA = { repaso: 35, nueva: 75, parte: 95, hueco: 35, paso: 40, escrita: 400 }, PESO = { repaso: 10, nueva: 5, parte: 3, hueco: 5, paso: 5, escrita: 2 }, QUIETO = 180, CORTE = 20 * 60;
+  const PARTIDA = { repaso: 35, nueva: 75, parte: 95, hueco: 35, paso: 40, escrita: 400, rep: 25 }, PESO = { repaso: 10, nueva: 5, parte: 3, hueco: 5, paso: 5, escrita: 2, rep: 8 }, QUIETO = 180, CORTE = 20 * 60;
   function costes(eventos, ahora) {
-    const desde = new Date(+new Date(ahora) - 7 * 864e5).toISOString(), suma = {}, n = {}, primera = new Map(), ultimo = {};
+    const desde = new Date(+new Date(ahora) - 7 * 864e5).toISOString(), suma = {}, n = {}, primera = new Map(), ultimo = {}, ultimoQue = {};
     let resto = 0, total = 0;
     for (const e of eventos.filter(e => !['tiempo', 'veredicto'].includes(e.tipo)).sort((a, b) => a.hora < b.hora ? -1 : 1)) {
+      // Leer la ficha ya va dentro del tiempo de su respuesta.
+      if (e.tipo === 'lectura' && e.caso === 'ficha') continue;
       const h = +new Date(e.hora) / 1000, ant = ultimo[e.dispositivo], pasa = ant ? h - ant : Infinity; ultimo[e.dispositivo] = h;
       const vista = primera.has(e.pregunta) && primera.get(e.pregunta) !== clave(e.hora);
       if (e.tipo === 'respuesta' && !primera.has(e.pregunta)) primera.set(e.pregunta, clave(e.hora));
       if (e.hora < desde) continue;
       const s = Math.max(pasa > CORTE ? 0 : Math.min(pasa, QUIETO), Math.min(e.segundos || 0, e.tipo === 'cierre' ? 0 : CORTE));
-      const que = e.tipo === 'parte' ? 'parte' : e.tipo === 'apunte' ? 'escrita' : e.tipo === 'leccion' ? 'nueva' : e.tipo !== 'respuesta' ? null : e.hueco ? 'hueco' : e.recorrido ? 'paso' : vista ? 'repaso' : 'nueva';
+      const que = e.tipo === 'lectura' ? ultimoQue[e.dispositivo] : e.tipo === 'parte' ? 'parte' : e.tipo === 'apunte' ? 'escrita' : e.tipo === 'leccion' ? 'nueva' : e.tipo !== 'respuesta' ? null : e.hueco ? 'hueco' : e.recorrido ? 'paso' : e.repeticion ? 'rep' : vista ? 'repaso' : 'nueva';
+      if (e.tipo !== 'lectura') ultimoQue[e.dispositivo] = que;
       total += s; if (!que) { resto += s; continue; }
-      suma[que] = (suma[que] || 0) + s; if (e.tipo !== 'leccion' && !e.repeticion) n[que] = (n[que] || 0) + 1;
+      suma[que] = (suma[que] || 0) + s; if (e.tipo !== 'leccion' && e.tipo !== 'lectura') n[que] = (n[que] || 0) + 1;
     }
     // Abrir, cerrar y leer correcciones se reparte entre todo.
     const extra = total > resto ? Math.min(1.3, total / (total - resto)) : 1;

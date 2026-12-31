@@ -202,3 +202,8 @@ svg .ta{fill:var(--azul2)}svg .tr{fill:var(--mal)}svg .p{font-size:12.5px;font-w
 #aviso-hecho{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:6;width:max-content;max-width:calc(100% - 32px);margin:0;padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--bg)}
 #avisos-lista{display:grid;gap:12px}.aviso p{margin:0}.aviso small{color:var(--gris)}#ver-avisos{justify-self:start;align-self:flex-start;padding:0;color:var(--azul2)}#ver-avisos.nueva{font-weight:650}
 @media(pointer:coarse){body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}}
+
+.oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#correccion{display:grid;gap:12px}#correccion[hidden],#copia[hidden]{display:none}#correccion p{margin:0}#correccion .tuyo{border-left:0;padding-left:0;font-weight:600}#copia{display:grid;gap:4px}#porque summary{min-height:44px;padding:10px 0;color:var(--gris);font-size:16px;text-align:center}#paso-final #ver{color:var(--azul2)}
+.pareja{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pareja div{border:2px solid var(--linea);border-radius:15px;padding:10px 14px;display:grid;gap:2px;align-content:start;overflow-wrap:anywhere}.pareja small{color:var(--gris);font-size:14px}.pareja .no{border-color:var(--mal);background:light-dark(#fbe4e2,#4a1c19)}.pareja .ok{border-color:var(--bien);background:light-dark(#dff3e6,#123c25)}
+#paso-final #veredicto:not(.bien):not(.mal){background:var(--tecla)}
+#aviso-hecho{pointer-events:none}

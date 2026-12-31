@@ -53,6 +53,30 @@ const muchos = { ...banco, repasosPorDia: 20 }, viejas = banco.conceptos.slice(0
 const z1 = Repaso.sesion(muchos, viejas, dia2, 15); ok(z1.repasos === 20 && z1.nuevas === 0 && z1.atasco && z1.cola.length === 15, 'máximo de repasos');
 const z2 = Repaso.sesion(muchos, [...viejas, ...z1.cola.map(c => ev(2, { pregunta: c.id }))], dia2, 15); ok(z2.repasos === 5 && z2.nuevas === 0, 'segunda sesión: lo que queda');
 ok(Repaso.sesion({ ...banco, repasosPorDia: 60 }, viejas, dia2, 15).nuevas === banco.nuevasPorDia, 'por debajo del máximo sí entran nuevas');
+// Clave, pregunta del revés y trozo de cada dato.
+for (const c of banco.conceptos) c.variantes.forEach((v, i) => {
+  const n = c.id + '#' + i, dato = !c.formula && !c.generador && !c.tras && !c.recorrido && !v.cuenta;
+  if (dato) ok(v.clave && v.clave.length <= 130 && /[.?]$/.test(v.clave) && !(v.clave === v.enunciado), n + ' sin clave');
+  if (v.trozo) ok(v.trozo.length <= 260 && /[.?]$/.test(v.trozo) && !/[{}]/.test(v.trozo), n + ' trozo ' + v.trozo.length);
+  if (dato) ok(v.reves !== undefined, n + ' sin revés');
+  if (Number.isInteger(v.reves)) return ok(v.reves !== i && c.variantes[v.reves], n + ' revés');
+  const r = v.reves; if (!r) return;
+  ok(/\?$|\.$/.test(r.enunciado) && r.enunciado !== v.enunciado && r.correcta, n + ' revés incompleto');
+  if (r.escribe) { const q = P.crear(c, { fija: i, reves: true }); ok(q.reves === i && q.enunciado === r.enunciado && P.corrige(q, r.correcta) && !P.corrige(q, 'nada de eso') && [...r.escribe.vale || []].every(x => P.corrige(q, x)), n + ' revés no se corrige: ' + r.enunciado); }
+  else ok(r.falsas.length >= 1 && new Set([r.correcta, ...r.falsas.map(f => f.t)]).size === r.falsas.length + 1, n + ' opciones del revés');
+});
+// Lo fallado vuelve igual al día siguiente, del revés dos días después, y mientras tanto el tema no está sabido.
+{ const c = banco.conceptos.find(c => c.id === 'termopares'), r = (d, v, x = {}) => ev(d, { pregunta: c.id, modo: 'escrita', variante: v, rev: c.rev, enunciado: 'v' + v + d, ...x }), s = (l, d) => Repaso.sesion(banco, l, new Date(t0 + d * D), 99).est.get(c.id);
+  const mal = [r(0, 2), r(5, 0, { acierto: false })];
+  ok(s(mal, 5).dato === null && s(mal, 6).dato.variante === 0 && !s(mal, 6).dato.reves, 'al día siguiente, la misma');
+  const uno = [...mal, r(6, 0)]; ok(s(uno, 7).dato === null && s(uno, 8).dato.variante === 0 && s(uno, 8).dato.reves && s(uno, 8).soloDato, 'dos días después, del revés, aunque el tema no toque');
+  ok(!s([...uno, r(8, 0, { reves: 0 })], 9).fallos.length, 'recuperada'); ok(s([...uno, r(8, 0, { reves: 0, acierto: false })], 9).dato.reves, 'si falla la del revés, vuelve esa');
+  ok(!s([...uno, r(8, 1), r(20, 2), r(40, 1)], 60).sabida && s([...uno, r(8, 0, { reves: 0 }), r(20, 2), r(40, 1)], 60).sabida, 'no está sabido con una fallada pendiente');
+  ok(!s([r(5, 0, { acierto: false, rev: 0 })], 6).fallos.length, 'si la pregunta cambió, no cuenta'); ok(!s([r(0, 0), r(5, 1, { acierto: false, libre: true })], 6).fallos.length, 'la práctica no cuenta');
+  ok(s([r(0, 0, { ayuda: true })], 1).fallos.length === 0 && s([r(0, 0, { ayuda: true }), r(1, 1, { ayuda: true })], 2).fallos.length === 1, 'enseñarla la primera vez no es fallo; pedir la ficha después, sí');
+  const seg = (l, d = 0) => Repaso.sesion(banco, l, new Date(t0 + d * D), 99).segundo;
+  ok(seg([r(0, 0, { ayuda: true })]).length === 1 && seg([r(0, 0, { ayuda: true }), r(0.01, 1, { repeticion: true })]).length === 0, 'lo nuevo va al segundo rato'); const f = [r(-3, 1), r(0, 0, { acierto: false })];
+  ok(seg(f)[0].variante === 0 && seg([...f, r(0.01, 1, { repeticion: true })]).length === 1 && seg([...f, r(0.01, 0, { repeticion: true })]).length === 0 && !seg(f, 1).length, 'lo fallado, hasta acertar esa misma, y solo ese día'); }
 const TECLAS = 'P Q S U I R X Z E L C f n p s ρ η π cosφ senφ UL UF Um R1 R2 R3 R4 Rt N t'.split(' ');
 for (const c of banco.conceptos) if (c.formula) ok([c.formula, ...(c.pasos || []).map(x => x[1])].flatMap(f => F.partir(f)).every(t => TECLAS.includes(t) || /^[\d,=×÷+−√²()]$/.test(t)), c.id + ' teclas');
 const pasos = (id, ...l) => P.formulaBien(banco.conceptos.find(c => c.id === id), l.map(x => F.comoEcuacion(F.leer(F.partir(x)))));

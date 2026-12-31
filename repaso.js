@@ -27,6 +27,38 @@
     }
     return m;
   }
+  // ---- Cada pregunta fallada vuelve ella misma, no otra del mismo tema ----
+  // Al día siguiente igual y dos días después del revés. Mientras quede una, el tema no cuenta como sabido.
+  // Clave: el número del enunciado. `lado` es 0 si toca igual que siempre y 1 si toca del revés.
+  const VUELVE = 1, REVES = 2, DATOS_AL_DIA = 12, VECES = 3;
+  const mas = (f, n) => { const d = new Date(f); d.setDate(d.getDate() + n); return d; };
+  const contestadas = eventos => eventos.filter(e => e.tipo === 'respuesta' && e.modo && !e.libre && !e.recorrido && !e.hueco && Number.isInteger(e.variante)).sort((a, b) => a.hora < b.hora ? -1 : 1);
+  function fallados(eventos) {
+    const m = new Map(), vistos = new Set(eventos.filter(e => e.tipo === 'respuesta' && e.recorrido).map(e => e.pregunta));
+    for (const e of contestadas(eventos)) {
+      const k = e.reves ?? e.variante, lado = e.reves === undefined ? 0 : 1, l = m.get(e.pregunta) || new Map(), x = l.get(k);
+      // Lo recién enseñado no es un fallo; pedir la ficha de algo ya visto, sí.
+      if (!e.acierto || e.ayuda && vistos.has(e.pregunta)) l.set(k, { lado, faltan: 2, dia: dia(e.hora), toca: mas(e.hora, VUELVE), rev: e.rev });
+      else if (x && !e.repeticion && !e.ayuda && dia(e.hora) > x.dia) {
+        x.dia = dia(e.hora);
+        if (!e.seguro) x.toca = mas(e.hora, DUDA);
+        else if (--x.faltan) { x.lado = 1 - x.lado; x.toca = mas(e.hora, REVES); } else l.delete(k);
+      }
+      vistos.add(e.pregunta); m.set(e.pregunta, l);
+    }
+    return m;
+  }
+  // El segundo rato del día: lo nuevo y lo fallado hoy, hasta acertarlo sin la ficha.
+  function segundoRato(eventos, conceptos, ahora) {
+    const m = new Map(), porId = new Map(conceptos.map(c => [c.id, c])), antes = new Set();
+    for (const e of contestadas(eventos)) {
+      if (dia(e.hora) !== dia(ahora)) { antes.add(e.pregunta); continue; }
+      const k = e.reves ?? e.variante, reves = e.reves !== undefined, x = m.get(e.pregunta);
+      if (!e.repeticion) { if (!e.acierto || e.ayuda) m.set(e.pregunta, { variante: k, reves, mal: !e.acierto || antes.has(e.pregunta), n: 0 }); }
+      else if (x && (e.acierto && !e.ayuda && (!x.mal || k === x.variante) || ++x.n >= VECES)) m.delete(e.pregunta);
+    }
+    return [...m].map(([id, x]) => ({ c: porId.get(id), variante: x.variante, reves: x.reves, repeticion: true })).filter(t => t.c?.variantes[t.variante]);
+  }
   // Respuestas dadas por malas por un fallo de la app, apuntadas en el banco. Los datos guardados no se tocan.
   function corregidos(banco, eventos) {
     const mal = new Set(banco?.correcciones);
@@ -56,6 +88,15 @@
     const vivos = banco.conceptos.filter(c => !fuera.has(c.id) && abierta(c));
     // Con menos de tres enunciados, basta con haberlos acertado todos.
     for (const c of vivos) if (c.variantes.length < DIAS_PARA_SABERLA && est.has(c.id)) { const s = est.get(c.id); s.sabida = s.aciertos.length >= DIAS_PARA_SABERLA && new Set(s.aciertos.map(a => a.enunciado)).size >= c.variantes.length; }
+    // Preguntas falladas sin recuperar. Si la pregunta ha cambiado desde entonces, no cuenta.
+    const mal = fallados(eventos), manana0 = mas(ahora, 1);
+    for (const c of vivos) if (est.has(c.id)) {
+      const s = est.get(c.id), l = [...mal.get(c.id) || []].filter(([k, x]) => c.variantes[k] && !(x.rev < c.rev)).map(([variante, x]) => ({ variante, reves: !!x.lado, toca: x.toca })).sort((a, b) => a.toca - b.toca);
+      s.fallos = l; if (l.length) s.sabida = false;
+      // Una por tema y día.
+      const hecho = dia(s.ultima) === hoy, d = l[0] && (hecho && l[0].toca < manana0 ? manana0 : l[0].toca);
+      s.vence = d && d < s.carta.due ? d : s.carta.due; s.soloDato = !!d && dia(s.carta.due) > hoy && dia(d) < dia(s.carta.due); s.dato = l.length && dia(d) <= hoy ? l[0] : null;
+    }
     const valor = c => c.peso * (1 - plan.get_retrievability(est.get(c.id).carta, ahora, false));
     const porEnsenar = sinPresentar(vivos, eventos);
     let cupo = (banco.formulasNuevasPorDia ?? 3) - eventos.filter(e => e.tipo === 'leccion' && e.motivo === 'nueva' && e.formula && dia(e.hora) === hoy).length;
@@ -65,10 +106,13 @@
     let cupoNuevas = (banco.nuevasPorDia ?? 15) - [...est].filter(([id, s]) => dia(s.primera) === hoy && !porques.has(id)).length;
     let aplazadas = 0;
     const cabe = c => { if (!porEnsenar.has(c.id) || !conFormula.has(c.id)) return true; if (cupo > 0) { cupo--; return true; } aplazadas++; return false; };
-    const repasos = vivos.filter(c => est.has(c.id) && dia(est.get(c.id).carta.due) <= hoy).sort((a, b) => valor(b) - valor(a)), pendientes = [...repasos];
+    const maximo = banco.repasosPorDia ?? Infinity, repasados = [...est.values()].filter(s => dia(s.ultima) === hoy && dia(s.primera) !== hoy).length, vencidos = vivos.filter(c => est.has(c.id) && dia(est.get(c.id).carta.due) <= hoy).length;
+    // Los que vuelven solo por una pregunta fallada, primero los fallos recientes: con un máximo al día y sin pasar del tope, para que no frenen lo nuevo.
+    const cupoDatos = Math.max(0, Math.min(maximo - repasados - vencidos, DATOS_AL_DIA - new Set(eventos.filter(e => e.soloDato && dia(e.hora) === hoy).map(e => e.pregunta)).size));
+    const porDato = vivos.filter(c => est.get(c.id)?.soloDato && est.get(c.id).dato).sort((a, b) => est.get(b.id).dato.toca - est.get(a.id).dato.toca), entran = new Set(porDato.slice(0, cupoDatos).map(c => c.id));
+    const repasos = vivos.filter(c => est.has(c.id) && (dia(est.get(c.id).carta.due) <= hoy || entran.has(c.id))).sort((a, b) => valor(b) - valor(a)), pendientes = [...repasos];
     repasos.splice(0, Infinity, ...pendientes.filter(cabe));
     // Con más repasos pendientes que el máximo del día, no entra nada nuevo.
-    const maximo = banco.repasosPorDia ?? Infinity, repasados = [...est.values()].filter(s => dia(s.ultima) === hoy && dia(s.primera) !== hoy).length;
     const atasco = repasos.length + repasados > maximo;
     if (atasco) cupoNuevas = 0;
     repasos.splice(Math.max(0, maximo - repasados));
@@ -81,18 +125,23 @@
     baraja(elegidos);
     const cola = elegidos.concat(nuevas.slice(0, Math.max(0, tope - elegidos.length)));
     const manana = new Date(ahora); manana.setDate(manana.getDate() + 1);
-    const futuras = vivos.filter(c => est.has(c.id)).map(c => est.get(c.id).carta.due).filter(d => dia(d) > hoy).sort((a, b) => a - b);
+    const futuras = vivos.filter(c => est.has(c.id)).map(c => est.get(c.id)).filter(s => !s.soloDato).map(s => s.carta.due).filter(d => dia(d) > hoy).sort((a, b) => a - b);
+    const datos = vivos.filter(c => est.get(c.id)?.soloDato && !entran.has(c.id)).map(c => est.get(c.id).vence).map(d => dia(d) <= hoy ? manana : d).sort((a, b) => a - b);
+    const porDia = n => {
+      let quedan = 0, entra = 0;
+      for (let i = 1; i <= n; i++) { quedan += datos.filter(f => dia(f) === dia(mas(ahora, i))).length; entra = Math.min(DATOS_AL_DIA, quedan); quedan -= entra; }
+      return futuras.filter(f => dia(f) === dia(mas(ahora, n))).length + entra;
+    };
     // Terminado lo del día, se puede seguir: lo que dejó fuera el tope y, sin repasos pendientes, una tanda de temas nuevos.
-    let mas = null;
-    if (!cola.length && pendientes.length) mas = { tipo: 'repasos', cola: baraja(pendientes.slice(0, tope)), total: pendientes.length };
+    let otra = null;
+    if (!cola.length && pendientes.length) otra = { tipo: 'repasos', cola: baraja(pendientes.slice(0, tope)), total: pendientes.length };
     else if (!cola.length && sinVer.length) {
       const orden = [...subidas, ...sinVer.filter(c => !c.tras)], usados = {}, tanda = [];
       for (const c of orden) { const t = c.tras ? 'examen' : c.formula ? 'formula' : 'dato'; if (tanda.length < TANDA && (t === 'dato' || (usados[t] || 0) < DE_CADA_EN_TANDA)) { usados[t] = (usados[t] || 0) + 1; tanda.push(c); } }
       for (const c of orden) if (tanda.length < TANDA && !tanda.includes(c)) tanda.push(c);
-      mas = { tipo: 'nuevas', cola: tanda, total: sinVer.length, repasos: tanda.reduce((n, c) => n + repasosEnUnaSemana(ahora, porEnsenar.has(c.id)), 0), manana: futuras.filter(d => dia(d) === dia(manana)).length };
+      otra = { tipo: 'nuevas', cola: tanda, total: sinVer.length, repasos: tanda.reduce((n, c) => n + repasosEnUnaSemana(ahora, porEnsenar.has(c.id)), 0), manana: porDia(1) };
     }
-    const porDia = n => { const d = new Date(ahora); d.setDate(d.getDate() + n); return futuras.filter(f => dia(f) === dia(d)).length; };
-    return { cola, mas, porDia, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, atasco, proxima: aplazadas || atasco ? manana : futuras[0] };
+    return { cola, mas: otra, porDia, repasos: repasos.length, nuevas: nuevas.length, vivos, est, porEnsenar, atasco, segundo: segundoRato(eventos, vivos, ahora), proxima: aplazadas || atasco ? manana : [futuras[0], datos[0]].filter(Boolean).sort((a, b) => a - b)[0] };
   }
-  g.Repaso = { estados, sesion, sinPresentar, retiradas, corregidos, dia };
+  g.Repaso = { estados, fallados, segundoRato, sesion, sinPresentar, retiradas, corregidos, dia };
 })(globalThis);

@@ -13,8 +13,9 @@ require('../explica.js');
   ok(toca([])?.r === rs[0], 'sin nada hecho, el primero');
   ok(toca(ids(1, -3))?.r === rs[1], 'a los tres días, el siguiente'); ok(!toca(ids(1, -1)), 'al día siguiente no'); ok(toca(ids(1, -2))?.r === rs[1], 'a los dos días sí');
   ok(!toca(ids(1, -3), { cabe: false }), 'con el día lleno, no'); ok(toca(ids(1, -7), { cabe: false })?.r === rs[1], 'a la semana, aunque esté lleno'); ok(!toca(ids(1, -9), { atasco: true }), 'con atasco de repasos, nunca');
-  // Aislamiento son tres partes: cuentan como un solo tema sin aprender.
-  const dos = [...ids(3, -4, false), ...entero(rs[3], -3, false)]; ok(toca(ids(3, -3, false))?.r === rs[3], 'con uno sin aprender, entra otro'); ok(!toca([...dos, ...entero(rs[4], -3, false)]), 'con tres sin aprender, primero se repasan');
+  // Aislamiento son tres partes: no se queda con los dos huecos del día.
+  const dos = [...ids(3, -4, false), ...entero(rs[3], -3, false)]; ok(toca(ids(3, -3, false))?.r === rs[3], 'con uno sin aprender, entra otro'); ok(toca([...dos, ...entero(rs[4], -3, false)])?.r === rs[5], 'con tres sin aprender también, si cabe');
+  { const q = Explica.deHoy(banco, dos, hoy).map(x => banco.mapas.find(m => m.partes.includes(x.r.id)).id); ok(q.length === 2 && new Set(q).size === 2, 'dos explicaciones al día, de conceptos distintos: ' + q); }
   ok(toca(empieza(rs[0], -1, 2))?.r === rs[0], 'el empezado se sigue al día siguiente');
   const medio = empieza(rs[0], -0.02, 2); ok(toca(medio, { cabe: false, atasco: true })?.r === rs[0], 'el empezado hoy sigue hasta acabarlo'); const hecho = toca(entero(rs[0], -0.02)); ok(hecho && !hecho.r && hecho.minutos === rs[0].minutos, 'acabado hoy, no entra otro y el día sigue descontándolo');
 }

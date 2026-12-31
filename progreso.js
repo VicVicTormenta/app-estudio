@@ -68,13 +68,15 @@
     caja.replaceChildren(crea('div', 'pestanas', ...bs), dentro); ve();
   }
   // Cierre del día: tiempo, aciertos y lo que vuelve mañana.
+  const enMin = s => s < 60 ? 'Menos de 1 minuto' : cuantos(min(s), 'minuto', 'minutos');
   function resumen({ s, ev, seg, segHoy, meta: m, semana, mayor }) {
-    const l = serias(enDia(ev, new Date())), n = cuentas(l), nuevos = new Set(enDia(ev, new Date()).filter(e => e.tipo === 'leccion' && e.motivo === 'nueva').map(e => e.pregunta)).size, fallos = {}, manana = s.porDia(1);
+    const l = serias(enDia(ev, new Date())), n = cuentas(l), nuevos = new Set(enDia(ev, new Date()).filter(e => e.tipo === 'leccion' && e.motivo === 'nueva').map(e => e.pregunta)).size, fallos = {}, manana = s.porDia(1), leido = enDia(ev, new Date()).filter(e => e.tipo === 'lectura'), leer = f => leido.filter(f).reduce((n, e) => n + e.segundos, 0), ficha = leer(e => e.caso === 'ficha'), corr = leer(e => e.caso !== 'ficha');
     l.forEach(e => { if (e.fallo) fallos[e.fallo] = (fallos[e.fallo] || 0) + 1; });
     return [
       crea('div', 'tarjeta', ...tiempoHoy(segHoy, m, semana, m * 7)),
       l.length ? parte(`${n[0]} de ${l.length} bien y seguro`, apilada(n), leyenda(), !!Object.keys(fallos).length && p('Fallos: ' + mayor(fallos) + '.')) : parte('Hoy no has contestado nada sin ayuda'),
-      nuevos ? parte(cuantos(nuevos, 'tema nuevo', 'temas nuevos'), p('Vuelven mañana, con otro enunciado.')) : null,
+      nuevos ? parte(cuantos(nuevos, 'tema nuevo', 'temas nuevos'), p('Vuelven mañana.')) : null,
+      leido.length ? parte('Lo que has leído', p(`${enMin(ficha)} en las fichas de temas nuevos y ${enMin(corr).toLowerCase()} en las correcciones.`)) : null,
       parte('Mañana', p(manana ? `${cuantos(manana, 'repaso', 'repasos')}, unos ${Math.max(1, min(manana * seg))} minutos, y los temas nuevos.` : 'Ningún repaso. Solo temas nuevos.'))].filter(Boolean);
   }
   g.Progreso = { tiempoHoy, pinta, resumen };

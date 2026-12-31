@@ -52,13 +52,16 @@
     if (partes.size) s.toca = new Date(Math.min(...[...partes.values()].map(x => x.toca)));
     return s;
   }
+  // Un concepto partido en varias explicaciones no se queda con los dos huecos si hay otro esperando.
   // Lo de hoy: como mucho dos explicaciones, cada una con las partes que le tocan o entera. La empezada hoy se puede acabar.
   function deHoy(banco, ev, ahora) {
     const hoy = +dia(ahora), empezadas = new Set(ev.filter(e => (e.tipo === 'parte' || e.tipo === 'apunte' && e.memoria) && +dia(e.hora) === hoy).map(e => e.recorrido));
     const l = (banco.recorridos || []).filter(r => r.encargo).map(r => ({ r, s: estado(r, ev) })).filter(x => x.s?.toca && x.s.toca <= ahora).sort((a, b) => a.s.toca - b.s.toca);
     // Una parte escrita hoy y sin corregir no se vuelve a pedir.
     const escrita = (r, p) => ev.some(e => e.tipo === 'parte' && e.recorrido === r.id && e.pregunta === p.pregunta && +dia(e.hora) === hoy);
-    return [...l.filter(x => empezadas.has(x.r.id)), ...l.filter(x => !empezadas.has(x.r.id)).slice(0, Math.max(0, (banco.explicacionesPorDia ?? 2) - empezadas.size))]
+    const concepto = id => (banco.mapas || []).find(m => m.partes.includes(id))?.id || id, usados = new Set([...empezadas].map(concepto)), otros = l.filter(x => !empezadas.has(x.r.id));
+    const primero = otros.filter(x => !usados.has(concepto(x.r.id)) && usados.add(concepto(x.r.id))), orden = [...primero, ...otros.filter(x => !primero.includes(x))];
+    return [...l.filter(x => empezadas.has(x.r.id)), ...orden.slice(0, Math.max(0, (banco.explicacionesPorDia ?? 2) - empezadas.size))]
       .map(({ r, s }) => ({ r, s, partes: s.fase === 'partes' ? r.pasos.filter(p => s.partes.get(p.pregunta)?.toca <= ahora && !escrita(r, p)) : null })).filter(x => x.partes ? x.partes.length : !ev.some(e => e.tipo === 'apunte' && e.memoria && e.recorrido === x.r.id && +dia(e.hora) === hoy));
   }
   // Huecos sin mirar: primero lo que está mal. Tres al día como mucho, y nunca antes de escribir de memoria una parte que toca hoy.
@@ -71,9 +74,9 @@
   // Explicaciones enviadas que Gemini aún no ha corregido.
   const sinCorregir = ev => { const con = new Set(ev.filter(e => e.tipo === 'veredicto').map(e => e.apunte)); return ev.filter(e => (e.tipo === 'apunte' || e.tipo === 'parte') && e.texto && !con.has(e.id)); };
   // El tema por pasos de hoy. Los estudios piden repartir y repasar antes de añadir; los números son criterio propio:
-  // entra uno si cabe en la meta del día con los repasos y lo pendiente de explicar, hay menos de tres sin aprender y han pasado dos días desde el último.
+  // entra uno si cabe en la meta del día con los repasos y lo pendiente de explicar, y han pasado dos días desde el último.
   // A la semana sin ninguno, entra aunque el día vaya cargado, menos con atasco de repasos. El empezado hoy sigue hasta acabarlo.
-  const CADA = 2, TOPE_DIAS = 7, ABIERTOS = 3;
+  const CADA = 2, TOPE_DIAS = 7;
   function pasosDeHoy(banco, ev, ahora, { atasco, cabe }) {
     const hoy = +dia(ahora), inicio = new Map(), hechos = new Set();
     for (const e of ev) if (e.tipo === 'respuesta') { hechos.add(e.pregunta); if (!inicio.has(e.pregunta) || e.hora < inicio.get(e.pregunta)) inicio.set(e.pregunta, e.hora); }
@@ -86,9 +89,8 @@
     if (deHoy.length) return { r: seguir?.r || null, minutos, empezado: true };
     const toca = l.find(x => x.desde && !x.hecho) || l.find(x => !x.desde && !x.hecho), ultimo = Math.max(0, ...l.map(x => +x.desde || 0)), dias = Math.round((hoy - ultimo) / 864e5);
     if (!toca || atasco) return null;
-    const abiertos = new Set((banco.mapas || []).filter(m => m.partes.some(id => { const r = banco.recorridos.find(r => r.id === id); return r?.encargo && estado(r, ev)?.fase === 'partes'; }))).size;
     const urge = dias >= TOPE_DIAS;
-    if (!urge && (!cabe || abiertos >= ABIERTOS || !toca.desde && dias < CADA)) return null;
+    if (!urge && (!cabe || !toca.desde && dias < CADA)) return null;
     return { r: toca.r, minutos: toca.r.minutos, empezado: !!toca.desde };
   }
   g.Explica = { pasosDeHoy, estado, deHoy, huecos, corregido, sinCorregir, ideasDe };

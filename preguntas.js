@@ -45,10 +45,12 @@
     for (let i = 0; i < 12 && cuando >= 0; i++) { const q = tirada(c, t), k = vistos.lastIndexOf(q.enunciado); if (k < cuando) { mejor = q; cuando = k; } }
     return mejor;
   }
-  function tirada(c, { anterior, evitar, test }) {
+  // Con `fija` sale esa pregunta y no otra del tema; con `reves`, la contraria: otra ya escrita (su número) o una nueva.
+  function tirada(c, { anterior, evitar, test, fija, reves }) {
     const todas = c.variantes.map((_, i) => i), otras = todas.filter(i => i !== anterior), nuevas = otras.filter(i => !(evitar || []).includes(i));
-    const variante = elige(nuevas.length ? nuevas : otras.length ? otras : todas), base = c.variantes[variante], v = base.otros ? elige([base, ...base.otros]) : base;
-    const q = { c, v, variante, datos: {}, mostrados: {}, m: {}, conFormula: !!c.formula && !test };
+    const inversa = reves && c.variantes[fija].reves, variante = Number.isInteger(inversa) ? inversa : fija ?? elige(nuevas.length ? nuevas : otras.length ? otras : todas);
+    const base = inversa && typeof inversa === 'object' ? inversa : c.variantes[variante], v = base.otros ? elige([base, ...base.otros]) : base;
+    const q = { c, v, variante, datos: {}, mostrados: {}, m: {}, conFormula: !!c.formula && !test, ...(reves ? { reves: fija } : {}) };
 
     if (c.vars) {
       const caso = c.casos ? elige(c.casos) : {};
