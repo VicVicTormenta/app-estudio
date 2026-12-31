@@ -72,7 +72,7 @@ for (const c of banco.conceptos) c.variantes.forEach((v, i) => {
   const uno = [...mal, r(6, 0)]; ok(s(uno, 7).dato === null && s(uno, 8).dato.variante === 0 && s(uno, 8).dato.reves && s(uno, 8).soloDato, 'dos días después, del revés, aunque el tema no toque');
   ok(!s([...uno, r(8, 0, { reves: 0 })], 9).fallos.length, 'recuperada'); ok(s([...uno, r(8, 0, { reves: 0, acierto: false })], 9).dato.reves, 'si falla la del revés, vuelve esa');
   ok(!s([...uno, r(8, 1), r(20, 2), r(40, 1)], 60).sabida && s([...uno, r(8, 0, { reves: 0 }), r(20, 2), r(40, 1)], 60).sabida, 'no está sabido con una fallada pendiente');
-  ok(!s([r(5, 0, { acierto: false, rev: 0 })], 6).fallos.length, 'si la pregunta cambió, no cuenta'); ok(!s([r(0, 0), r(5, 1, { acierto: false, libre: true })], 6).fallos.length, 'la práctica no cuenta');
+  ok(!s([r(5, 0, { acierto: false, rev: 0 })], 6).fallos.length, 'si la pregunta cambió, no cuenta'); { const l = [r(0, 0), r(5, 1, { acierto: false, libre: true })], x = s(l, 6); ok(x.dato.variante === 1 && s([...l, r(6, 1, { libre: true })], 7).fallos.length === 1 && !Repaso.segundoRato(l, banco.conceptos, new Date(t0 + 5 * D)).length, 'un fallo en la práctica cuenta; un acierto, no'); }
   ok(s([r(0, 0, { ayuda: true })], 1).fallos.length === 0 && s([r(0, 0, { ayuda: true }), r(1, 1, { ayuda: true })], 2).fallos.length === 1, 'enseñarla la primera vez no es fallo; pedir la ficha después, sí');
   const seg = (l, d = 0) => Repaso.sesion(banco, l, new Date(t0 + d * D), 99).segundo;
   ok(seg([r(0, 0, { ayuda: true })]).length === 1 && seg([r(0, 0, { ayuda: true }), r(0.01, 1, { repeticion: true })]).length === 0, 'lo nuevo va al segundo rato'); const f = [r(-3, 1), r(0, 0, { acierto: false })];

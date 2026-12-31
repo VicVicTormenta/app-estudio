@@ -14,6 +14,14 @@
   const tipo = e => e.acierto && e.seguro ? 0 : e.acierto ? 1 : 2;
   const leyenda = () => crea('div', 'leyenda', ...TIPOS.map(([t, k]) => crea('span', '', crea('i', k), t)));
   const apilada = n => { const t = n[0] + n[1] + n[2], b = crea('div', 'barra'); n.forEach((x, i) => { if (x) { const y = crea('i', TIPOS[i][1]); y.style.width = 100 * x / t + '%'; b.append(y); } }); return b; };
+  // Los tres porcentajes, redondeados para que sumen 100.
+  function porcentajes(n) {
+    const t = n[0] + n[1] + n[2]; if (!t) return [0, 0, 0];
+    const x = n.map(v => 100 * v / t), y = x.map(Math.floor); let falta = 100 - y[0] - y[1] - y[2];
+    for (const i of [0, 1, 2].sort((a, b) => x[b] - y[b] - x[a] + y[a])) if (falta-- > 0) y[i]++;
+    return y;
+  }
+  const reparto = n => crea('div', 'reparto', ...porcentajes(n).map((x, i) => crea('div', '', crea('b', '', `${x}\u00a0%`), crea('span', '', crea('i', TIPOS[i][1]), TIPOS[i][0]), crea('small', '', String(n[i])))));
   const cuentas = l => { const n = [0, 0, 0]; l.forEach(e => n[tipo(e)]++); return n; };
   const enDia = (ev, d) => ev.filter(e => Z.clave(e.hora) === Z.clave(d));
   const serias = ev => ev.filter(e => e.tipo === 'respuesta' && e.modo && !e.libre && !e.repeticion && !e.ayuda);
@@ -50,19 +58,35 @@
     if (!siete.length) return [p('Todavía no hay respuestas sin ayuda en los últimos 7 días.', 'nota')];
     const l = Array.from({ length: 7 }, (_, i) => { const dia = Z.mas(hoy, i - 6), c = cuentas(enDia(r, dia)); return { dia, c, partes: c.map((x, k) => [x, TIPOS[k][1]]) }; });
     // Lo que más se le resiste: fallos y dudas de las dos últimas semanas.
-    const peso = new Map(); r.filter(e => hoy - new Date(e.hora) < 14 * 864e5).forEach(e => { const x = peso.get(e.pregunta) || { mal: 0, duda: 0 }; if (!e.acierto) x.mal++; else if (!e.seguro) x.duda++; peso.set(e.pregunta, x); });
+    const peso = new Map(); [...r, ...ev.filter(e => e.tipo === 'respuesta' && e.modo && e.libre && !e.acierto && !e.repeticion && !e.recorrido)].filter(e => hoy - new Date(e.hora) < 14 * 864e5).forEach(e => { const x = peso.get(e.pregunta) || { mal: 0, duda: 0 }; if (!e.acierto) x.mal++; else if (!e.seguro) x.duda++; peso.set(e.pregunta, x); });
     const atasco = [...peso].map(([id, x]) => [banco.conceptos.find(c => c.id === id), x]).filter(([c, x]) => c && x.mal * 2 + x.duda >= 2 && !s.est.get(id(c))?.sabida).sort((a, b) => b[1].mal * 2 + b[1].duda - a[1].mal * 2 - a[1].duda).slice(0, 5);
     return [
-      crea('div', '', p(`${n[0]} de ${siete.length}`, 'grande'), p('bien y seguro en los últimos 7 días, sin ayuda', 'nota')), apilada(n), leyenda(),
+      crea('div', '', p(`${n[0]} de ${siete.length}`, 'grande'), p('bien y seguro en los últimos 7 días, sin ayuda', 'nota')), apilada(n), reparto(n),
       parte('Respuestas de cada día', ...columnas(l, { detalle: d => d.c.some(Boolean) ? `${largo(d.dia)}: ${d.c.map((x, i) => `${x} ${TIPOS[i][0]}`).join(', ')}.` : `${largo(d.dia)}: ninguna.` })),
       seguras.length && parte('Cuando estás seguro', p(`Aciertas ${seguras.length - malSeguro} de ${seguras.length}.${malSeguro ? ` ${malSeguro === 1 ? 'La que fallaste es' : 'Las que fallaste son'} lo más peligroso en el examen.` : ''}`)),
       Object.keys(fallos).length && parte('En qué fallas', p(mayor(fallos) + '.')),
       atasco.length && parte('Lo que más se te resiste', crea('ul', 'lista', ...atasco.map(([c, x]) => crea('li', '', crea('span', '', c.nombre), crea('small', '', [x.mal && cuantos(x.mal, 'fallo', 'fallos'), x.duda && cuantos(x.duda, 'duda', 'dudas')].filter(Boolean).join(', '))))))].filter(Boolean);
   }
+  // Todo lo hecho desde el primer día: el total, y cada semana con sus días.
+  function historial({ ev, dias, sin }) {
+    const r = serias(ev), hoy = new Date(), n = cuentas(r), seg = d => (dias.get(Z.clave(d))?.segundos || 0) + (Z.clave(d) === Z.clave(hoy) ? sin : 0);
+    const claves = [...new Set([...dias.keys(), ...r.map(e => Z.clave(e.hora))])].sort(); if (!claves.length) return [p('Todavía no hay nada que enseñar.', 'nota')];
+    const [a, m, d] = claves[0].split('-').map(Number), primero = new Date(a, m - 1, d), porDia = new Map(); for (const e of r) { const k = Z.clave(e.hora); porDia.set(k, [...porDia.get(k) || [], e]); }
+    const total = claves.reduce((t, k) => t + (dias.get(k)?.segundos || 0), 0) + sin, corta = f => f.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }).replace('.', '');
+    const linea = (t, c, s) => { const x = c[0] + c[1] + c[2], q = porcentajes(c); return [crea('div', 'linea', crea('b', '', t), crea('span', '', Z.enTexto(s))), ...(x ? [apilada(c), p(`${cuantos(x, 'respuesta', 'respuestas')}: ${q[0]}\u00a0% bien y seguro, ${q[1]}\u00a0% con dudas, ${q[2]}\u00a0% mal`, 'nota')] : [p('Sin respuestas de repaso', 'nota')])]; };
+    const semanas = [];
+    for (let l = Z.lunes(hoy); l >= Z.lunes(primero); l = Z.mas(l, -7)) {
+      const ds = Array.from({ length: 7 }, (_, i) => Z.mas(l, 6 - i)).filter(x => x <= hoy && x >= primero && (porDia.has(Z.clave(x)) || seg(x))); if (!ds.length) continue;
+      const c = cuentas(ds.flatMap(x => porDia.get(Z.clave(x)) || [])), s = crea('details', 'semana', crea('summary', '', ...linea(`${corta(l)} a ${corta(Z.mas(l, 6))}`, c, ds.reduce((t, x) => t + seg(x), 0))), crea('div', 'dias', ...ds.map(x => crea('div', '', ...linea(largo(x).replace(/^./, y => y.toUpperCase()), cuentas(porDia.get(Z.clave(x)) || []), seg(x))))));
+      if (!semanas.length) s.open = true; semanas.push(s);
+    }
+    return [crea('div', '', p(Z.enTexto(total), 'grande'), p(`de estudio en ${cuantos(claves.filter(k => dias.get(k)?.segundos || porDia.has(k)).length, 'día', 'días')}, desde el ${primero.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}`, 'nota')),
+      parte(`${r.length} respuestas de repaso, sin ayuda`, apilada(n), reparto(n)), parte('Semana a semana', ...semanas)];
+  }
   const id = c => c.id;
   let cual = 0;
   function pinta(caja, d) {
-    const vistas = [['Tiempo', tiempo], ['Aciertos', aciertos]], dentro = crea('div', 'vista');
+    const vistas = [['Tiempo', tiempo], ['Aciertos', aciertos], ['Historial', historial]], dentro = crea('div', 'vista');
     const bs = vistas.map(([t], i) => { const b = crea('button', '', t); b.type = 'button'; b.addEventListener('click', () => { cual = i; ve(); }); return b; });
     const ve = () => { bs.forEach((b, i) => b.setAttribute('aria-pressed', i === cual)); dentro.replaceChildren(...vistas[cual][1](d)); };
     caja.replaceChildren(crea('div', 'pestanas', ...bs), dentro); ve();

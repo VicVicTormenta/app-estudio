@@ -231,7 +231,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
     for (const d of await p.locator('#nota-lista summary').all()) await d.evaluate(e => e.click());
     await p.waitForTimeout(100); ok(await p.locator('#nota-lista .ok').count() === 40 && await p.locator('#nota-lista .no').count() === 4 && await ancho() && !/undefined|NaN/.test(await p.innerText('#nota')), 'corrección completa'); await foto(p, 'n-correccion');
     await p.tap('#nota-volver'); await p.waitForSelector('#progreso:visible'); await p.waitForTimeout(150); ok(/Ver el resultado/.test(await p.textContent('#ir-prueba')), 'el resultado queda en Progreso'); await p.tap('#ir-estudiar'); await p.waitForSelector('#inicio:visible'); ok(!(await p.isVisible('#ir-prueba')) && await plan(p) === antes, 'tras entregar, el día sigue igual'); await foto(p, 'n-inicio');
-  { const [, a, t] = await progreso(p); ok(/Todavía no hay respuestas/.test(a) && t.startsWith(`0 de ${total} `), 'el progreso no la cuenta: ' + a + t.slice(0, 60)); }
+  { const [, a, , t] = await progreso(p); ok(/Todavía no hay respuestas/.test(a) && t.startsWith(`0 de ${total} `), 'el progreso no la cuenta: ' + a + t.slice(0, 60)); }
   }
   if (TODO) { await p.evaluate(async () => { for (const d of [3, 2]) await Envio.guardar('respuesta', { pregunta: 'semilla', modo: 'opciones', acierto: true, seguro: true, enunciado: 'x' + d, hora: new Date(Date.now() - d * 864e5).toISOString() }); }); await p.reload(); await p.waitForSelector('#empezar:visible'); }
   await p.tap('#empezar'); await p.waitForSelector('#pregunta:visible');
@@ -262,7 +262,7 @@ const ok = (c, m) => { console.log(c ? 'ok ' : 'MAL', m); if (!c) process.exitCo
   await p.waitForTimeout(100); ok(lecciones.length === 7 && lecciones.filter(l => TOD.find(c => c.id === l).formula).length === 3 && orden.length > 13 && (await eventos(p)).filter(e => e.rato === 2).length >= 7 && (await eventos(p)).some(e => e.tipo === 'lectura' && e.caso === 'ficha') && (await eventos(p)).some(e => e.tipo === 'motivo'), 'primer día: 7 fichas, 3 de ellas fórmulas, y las enseñadas vuelven al final');
   ok(/terminado/.test(await p.textContent('#saludo')) && /\d+ de/.test(await p.textContent('#plan')), 'día terminado: ' + await p.textContent('#plan'));
   await p.tap('#empezar'); await p.waitForSelector('#resumen:visible'); await foto(p, '8-resumen'); ok(/7 temas nuevos/.test(await p.innerText('#resumen')) && /Mañana\n+\d+ repasos/.test(await p.innerText('#resumen')) && !/NaN|undefined/.test(await p.innerText('#resumen')), 'cómo ha ido el día: ' + (await p.innerText('#resumen')).replace(/\n+/g, ' ')); await p.tap('#resumen-volver');
-  { const [, a, t] = await progreso(p); ok(/Todavía no hay/.test(a) && t.startsWith(`7 de ${total} `), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
+  { const [, a, , t] = await progreso(p); ok(/Todavía no hay/.test(a) && t.startsWith(`7 de ${total} `), 'progreso al día: ' + a.slice(0, 40) + t.slice(0, 40)); }
   const r = (await eventos(p)).filter(e => e.tipo === 'respuesta' && !e.repeticion).sort((a, b) => a.hora < b.hora ? -1 : 1);
   ok(r.length === 7 && r.every(e => e.ayuda) && r[0].acierto === false, 'respuestas registradas');
   for (const dias of [1, 2]) {

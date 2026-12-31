@@ -32,10 +32,11 @@
   // Clave: el número del enunciado. `lado` es 0 si toca igual que siempre y 1 si toca del revés.
   const VUELVE = 1, REVES = 2, DATOS_AL_DIA = 12, VECES = 3;
   const mas = (f, n) => { const d = new Date(f); d.setDate(d.getDate() + n); return d; };
-  const contestadas = eventos => eventos.filter(e => e.tipo === 'respuesta' && e.modo && !e.libre && !e.recorrido && !e.hueco && Number.isInteger(e.variante)).sort((a, b) => a.hora < b.hora ? -1 : 1);
+  // Un fallo en la práctica también cuenta: esa pregunta vuelve mañana. Un acierto en la práctica no adelanta nada.
+  const contestadas = (eventos, practica) => eventos.filter(e => e.tipo === 'respuesta' && e.modo && (!e.libre || practica && !e.acierto) && !e.recorrido && !e.hueco && Number.isInteger(e.variante)).sort((a, b) => a.hora < b.hora ? -1 : 1);
   function fallados(eventos) {
     const m = new Map(), vistos = new Set(eventos.filter(e => e.tipo === 'respuesta' && e.recorrido).map(e => e.pregunta));
-    for (const e of contestadas(eventos)) {
+    for (const e of contestadas(eventos, true)) {
       const k = e.reves ?? e.variante, lado = e.reves === undefined ? 0 : 1, l = m.get(e.pregunta) || new Map(), x = l.get(k);
       // Lo recién enseñado no es un fallo; pedir la ficha de algo ya visto, sí.
       if (!e.acierto || e.ayuda && vistos.has(e.pregunta)) l.set(k, { lado, faltan: 2, dia: dia(e.hora), toca: mas(e.hora, VUELVE), rev: e.rev });
